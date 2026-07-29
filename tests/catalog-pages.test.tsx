@@ -1,0 +1,97 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  getMapAccess: vi.fn(),
+  listPublicMaps: vi.fn(),
+  notFound: vi.fn(() => { throw new Error("NOT_FOUND"); }),
+}));
+
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
+vi.mock("@/lib/maps", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/maps")>()),
+  getMapAccess: mocks.getMapAccess,
+  listPublicMaps: mocks.listPublicMaps,
+}));
+
+import LibraryPage from "@/app/library/page";
+import MapPage from "@/app/maps/[mapId]/page";
+
+const map = {
+  id: "map-1",
+  name: "Eldoria",
+  description: "Un ancien monde",
+  visibility: "PRIVATE",
+  creatorId: "owner-1",
+  creator: { id: "owner-1", username: "alice" },
+  invitations: [],
+};
+
+describe("public library and map page", () => {
+  beforeEach(() => {
+    mocks.getCurrentUser.mockResolvedValue(null);
+    mocks.listPublicMaps.mockResolvedValue([]);
+    mocks.getMapAccess.mockResolvedValue(null);
+  });
+
+  it("renders an empty public library", async () => {
+    const markup = renderToStaticMarkup(await LibraryPage());
+    expect(markup).toContain("Bibliothèque publique");
+    expect(markup).toContain("Aucune carte publique");
+  });
+
+  it("renders public maps and fallback descriptions", async () => {
+    mocks.listPublicMaps.mockResolvedValue([
+      { ...map, visibility: "PUBLIC", creator: { username: "alice" } },
+      { ...map, id: "map-2", name: "Sans texte", description: "", visibility: "PUBLIC", creator: { username: "bob" } },
+    ]);
+    const markup = renderToStaticMarkup(await LibraryPage());
+    expect(markup).toContain("Eldoria");
+    expect(markup).toContain("Aucune description.");
+    expect(markup).toContain("Par @bob");
+  });
+
+  it("returns not found for missing and forbidden maps", async () => {
+    await expect(MapPage({ params: Promise.resolve({ mapId: "missing" }) })).rejects.toThrow("NOT_FOUND");
+    mocks.getMapAccess.mockResolvedValue({ canRead: false });
+    await expect(MapPage({ params: Promise.resolve({ mapId: "private" }) })).rejects.toThrow("NOT_FOUND");
+  });
+
+  it("renders a public map for an anonymous reader", async () => {
+    mocks.getMapAccess.mockResolvedValue({
+      map: { ...map, description: "", visibility: "PUBLIC" },
+      canRead: true,
+      canEdit: false,
+      isOwner: false,
+    });
+    const markup = renderToStaticMarkup(await MapPage({ params: Promise.resolve({ mapId: "map-1" }) }));
+    expect(markup).toContain("Publique");
+    expect(markup).toContain("Lecture seule");
+    expect(markup).toContain("Cette carte n’a pas encore de description.");
+    expect(markup).toContain("Retour à la bibliothèque");
+  });
+
+  it("renders owner controls for a private editable map", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ id: "owner-1", theme: "DARK" });
+    const roadPreset = { id: "road", name: "Rue custom", category: "URBAN", lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE", sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 30, isCustom: true };
+    mocks.getMapAccess.mockResolvedValue({ map: { ...map, waterAreas: [{ id: "w", name: "Lac", description: "", brushShape: "ROUND", brushWidth: 20, points: [{ x: 0, y: 0 }] }], forestAreas: [{ id: "f", name: "Forêt", description: "", brushShape: "ROUND", brushWidth: 30, points: [{ x: 10, y: 0 }] }], reliefAreas: [{ id: "r", name: "Relief", description: "", brushShape: "ROUND", brushWidth: 25, points: [{ x: 20, y: 0 }] }], eraserStrokes: [{ id: "e", scope: "ALL", brushShape: "ROUND", brushWidth: 10, points: [{ x: 0, y: 0 }], waterAreaIds: ["w"], forestAreaIds: ["f"], reliefAreaIds: ["r"] }], roadPresets: [roadPreset], roadSegments: [{ id: "segment", name: "Axe routier", description: "", preset: roadPreset, speed: 30, method: "STRAIGHT", points: [{ x: 0, y: 0 }, { x: 20, y: 0 }] }] }, canRead: true, canEdit: true, isOwner: true });
+    const markup = renderToStaticMarkup(await MapPage({ params: Promise.resolve({ mapId: "map-1" }) }));
+    expect(markup).toContain("Privée");
+    expect(markup).toContain("Édition autorisée");
+    expect(markup).toContain("Inviter un utilisateur");
+    expect(markup).toContain("Retour à mon espace");
+    expect(markup).toContain("data-road-id=\"segment\"");
+  });
+
+  it("renders a private map read-only for an administrator", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ id: "admin-1", admin: true, theme: "DARK" });
+    mocks.getMapAccess.mockResolvedValue({ map, canRead: true, canEdit: false, isOwner: false });
+    const markup = renderToStaticMarkup(await MapPage({ params: Promise.resolve({ mapId: "map-1" }) }));
+    expect(mocks.getMapAccess).toHaveBeenCalledWith("map-1", "admin-1", true);
+    expect(markup).toContain("Retour à l’administration");
+    expect(markup).toContain('href="/admin"');
+    expect(markup).toContain("Lecture seule");
+  });
+});

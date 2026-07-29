@@ -1,0 +1,2 @@
+ALTER TABLE "RoadPreset"
+ADD COLUMN "motorway" BOOLEAN NOT NULL DEFAULT false;

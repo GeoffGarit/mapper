@@ -1,0 +1,110 @@
+# MapperJS
+
+Socle d’un outil de cartographie fictive sur un canevas virtuellement illimité.
+
+## Environnement
+
+- Next.js (App Router), React, TypeScript et Tailwind CSS
+- PostgreSQL 18 avec Prisma ORM
+- Docker Compose pour le développement local
+- Image Docker multi-stage avec une cible de production autonome
+- Authentification par e-mail ou username avec sessions persistées
+- Thème clair/sombre synchronisé avec le système et le compte utilisateur
+- Catalogue personnel de cartes et bibliothèque publique
+- Invitations avec droits de lecture ou d’édition
+
+## Démarrage avec Docker
+
+Prérequis : Docker avec le plugin Compose.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+L’application est alors disponible sur <http://localhost:3000>. Le point de
+contrôle <http://localhost:3000/api/health> vérifie réellement la connexion à
+PostgreSQL.
+
+Le code source est monté dans le conteneur avec rechargement à chaud. Si le
+fichier `package-lock.json` change, les dépendances du volume Docker sont
+resynchronisées automatiquement au prochain démarrage de l’application.
+
+Au premier démarrage ou après l’ajout d’une migration :
+
+```bash
+npm run db:deploy
+```
+
+Pour arrêter les conteneurs :
+
+```bash
+docker compose down
+```
+
+Pour supprimer également les données locales :
+
+```bash
+docker compose down --volumes
+```
+
+## Développement hors Docker
+
+PostgreSQL peut rester dans Docker tandis que Next.js tourne sur la machine :
+
+```bash
+cp .env.example .env.local
+docker compose up database -d
+npm install
+npm run dev
+```
+
+## Commandes utiles
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:coverage
+npm run build
+```
+
+`npm run test:coverage` impose une couverture de 100 % pour chaque fichier
+fonctionnel, sur les lignes, fonctions, branches et instructions. Le rapport
+HTML est généré dans `coverage/index.html`.
+
+Commandes Prisma :
+
+```bash
+npm run db:generate
+npm run db:migrate -- --name nom_de_la_migration
+npm run db:deploy
+npm run db:studio
+```
+
+Le schéma se trouve dans `prisma/schema.prisma`. Les cartes sont privées par
+défaut. Une carte publique apparaît dans `/library` et reste consultable sans
+compte. Le créateur conserve toujours les droits d’édition et peut inviter un
+compte existant comme lecteur ou éditeur.
+
+## Routes principales
+
+- `/workspace` : catalogue personnel, cartes partagées et création d’une carte
+- `/library` : bibliothèque des cartes publiques, accessible sans connexion
+- `/maps/:id` : fiche d’une carte et futur emplacement du canevas
+
+## Authentification et thème
+
+Les mots de passe sont hachés avec `scrypt`. Les sessions sont stockées en base
+et identifiées par un cookie HTTP-only. Une session expire après 30 jours.
+
+Les e-mails et usernames sont normalisés en minuscules et protégés par des
+contraintes uniques PostgreSQL. Le formulaire d’inscription vérifie leur
+disponibilité via `/api/auth/availability` avant l’envoi, puis le serveur refait
+la vérification lors de la création effective du compte.
+
+Le thème suit celui du système tant que l’utilisateur ne choisit pas explicitement
+le mode clair ou sombre. Le choix est conservé localement pour les visiteurs et
+enregistré dans le compte pour les utilisateurs connectés.
+
+Les versions exactes des dépendances sont verrouillées dans `package-lock.json`.

@@ -1,0 +1,220 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+enum MapVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum MapRole {
+  VIEWER
+  EDITOR
+}
+
+enum BrushShape {
+  ROUND
+  SQUARE
+}
+
+enum EraserScope {
+  ALL
+  WATER
+  FORESTS
+  RELIEF
+}
+
+enum RoadPresetCategory {
+  PEDESTRIAN
+  URBAN
+  RURAL
+}
+
+enum RoadMedianType {
+  NONE
+  GRASS
+  PLANTED
+  PAVED
+}
+
+enum RoadDrawingMethod {
+  STRAIGHT
+  CURVE
+  MIXED
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  username     String          @unique
+  passwordHash String
+  admin        Boolean         @default(false)
+  theme        ThemePreference @default(SYSTEM)
+  sessions     Session[]
+  createdMaps  MapDocument[]  @relation("MapCreator")
+  mapInvites   MapInvitation[] @relation("InvitedUser")
+  sentInvites  MapInvitation[] @relation("Inviter")
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model MapDocument {
+  id          String          @id @default(cuid())
+  name        String
+  description String          @default("")
+  visibility  MapVisibility   @default(PRIVATE)
+  creatorId   String
+  creator     User            @relation("MapCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  invitations MapInvitation[]
+  waterAreas  WaterArea[]
+  forestAreas ForestArea[]
+  reliefAreas ReliefArea[]
+  eraserStrokes EraserStroke[]
+  roadPresets RoadPreset[]
+  roadSegments RoadSegment[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([creatorId])
+  @@index([visibility, updatedAt])
+}
+
+model RoadSegment {
+  id        String            @id @default(cuid())
+  mapId     String
+  map       MapDocument       @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  preset    Json
+  name      String            @default("Axe routier")
+  description String          @default("")
+  speed     Int
+  method    RoadDrawingMethod @default(STRAIGHT)
+  points    Json
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([mapId, createdAt])
+}
+
+model RoadPreset {
+  id             String             @id @default(cuid())
+  mapId          String
+  map            MapDocument        @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name           String
+  category       RoadPresetCategory
+  lanesForward   Int
+  lanesBackward  Int
+  divided        Boolean            @default(false)
+  medianWidth    Float              @default(0)
+  medianType     RoadMedianType     @default(NONE)
+  sidewalkLeft   Boolean            @default(false)
+  sidewalkRight  Boolean            @default(false)
+  cycleTrackLeft Boolean            @default(false)
+  cycleTrackRight Boolean           @default(false)
+  motorway       Boolean            @default(false)
+  defaultSpeed   Int
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([mapId, name])
+  @@index([mapId, category])
+}
+
+model WaterArea {
+  id          String       @id @default(cuid())
+  mapId       String
+  map         MapDocument  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name        String       @default("Étendue d'eau")
+  description String       @default("")
+  brushShape  BrushShape   @default(ROUND)
+  brushWidth  Float
+  points      Json
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([mapId])
+}
+
+model ForestArea {
+  id          String       @id @default(cuid())
+  mapId       String
+  map         MapDocument  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name        String       @default("Forêt")
+  description String       @default("")
+  brushShape  BrushShape   @default(ROUND)
+  brushWidth  Float
+  points      Json
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([mapId])
+}
+
+model ReliefArea {
+  id          String       @id @default(cuid())
+  mapId       String
+  map         MapDocument  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name        String       @default("Relief")
+  description String       @default("")
+  brushShape  BrushShape   @default(ROUND)
+  brushWidth  Float
+  points      Json
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([mapId])
+}
+
+model EraserStroke {
+  id          String       @id @default(cuid())
+  mapId       String
+  map         MapDocument  @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  scope       EraserScope
+  brushShape  BrushShape   @default(ROUND)
+  brushWidth  Float
+  points      Json
+  waterAreaIds String[]
+  forestAreaIds String[]
+  reliefAreaIds String[]
+  createdAt   DateTime     @default(now())
+
+  @@index([mapId])
+}
+
+model MapInvitation {
+  id          String      @id @default(cuid())
+  mapId       String
+  map         MapDocument @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User        @relation("InvitedUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedById String
+  invitedBy   User        @relation("Inviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  role        MapRole     @default(VIEWER)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([mapId, userId])
+  @@index([userId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}

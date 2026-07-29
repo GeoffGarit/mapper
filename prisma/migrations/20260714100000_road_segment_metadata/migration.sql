@@ -1,0 +1,3 @@
+ALTER TABLE "RoadSegment"
+ADD COLUMN "name" TEXT NOT NULL DEFAULT 'Axe routier',
+ADD COLUMN "description" TEXT NOT NULL DEFAULT '';
