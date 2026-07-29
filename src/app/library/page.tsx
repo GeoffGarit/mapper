@@ -12,7 +12,7 @@ export default async function LibraryPage() {
     <main className="min-h-screen px-4 py-5 sm:px-8 sm:py-8">
       <section className="mx-auto max-w-6xl">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <Link className="font-display text-2xl tracking-[-0.04em]" href="/">MapperJS</Link>
+          <Link className="font-display text-2xl tracking-[-0.04em]" href="/">Mapper</Link>
           <div className="flex items-center gap-2 sm:gap-3">
             <Link className="text-xs font-semibold text-muted hover:text-accent sm:text-sm" href="/workspace">Mon espace</Link>
             <ThemeToggle initialTheme="SYSTEM" />

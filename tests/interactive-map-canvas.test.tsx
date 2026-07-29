@@ -514,7 +514,7 @@ describe("InteractiveMapCanvas", () => {
   });
 
   it("snaps road points to the visible grid", async () => {
-    localStorage.setItem("mapperjs-map-grid-visible", "false");
+    localStorage.setItem("mapper-map-grid-visible", "false");
     render(<InteractiveMapCanvas label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
     const canvas = screen.getByLabelText("Carte");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
@@ -522,7 +522,7 @@ describe("InteractiveMapCanvas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Routier" }));
     fireEvent.click(screen.getByRole("button", { name: "Magnétisme sur la grille" }));
     expect(canvas.dataset.gridVisible).toBe("true");
-    expect(localStorage.getItem("mapperjs-map-grid-visible")).toBe("true");
+    expect(localStorage.getItem("mapper-map-grid-visible")).toBe("true");
     fireEvent.pointerDown(canvas, { pointerId: 110, button: 0, clientX: 207, clientY: 109 });
     fireEvent.pointerUp(canvas, { pointerId: 110, clientX: 207, clientY: 109 });
     fireEvent.pointerMove(canvas, { pointerId: 111, clientX: 246, clientY: 133 });
@@ -549,7 +549,7 @@ describe("InteractiveMapCanvas", () => {
   });
 
   it("does not use grid intersections from road magnetism while the grid is hidden", async () => {
-    localStorage.setItem("mapperjs-map-grid-visible", "false");
+    localStorage.setItem("mapper-map-grid-visible", "false");
     render(<InteractiveMapCanvas label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
     const canvas = screen.getByLabelText("Carte");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });

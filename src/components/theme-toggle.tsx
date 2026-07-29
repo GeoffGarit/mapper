@@ -10,7 +10,7 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-const STORAGE_KEY = "mapperjs-theme";
+const STORAGE_KEY = "mapper-theme";
 
 function applyTheme(theme: ResolvedTheme) {
   document.documentElement.dataset.theme = theme;

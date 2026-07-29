@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
-const STORAGE_KEY = "mapperjs-map-grid-visible";
-const CHANGE_EVENT = "mapperjs-map-grid-change";
+const STORAGE_KEY = "mapper-map-grid-visible";
+const CHANGE_EVENT = "mapper-map-grid-change";
 
 function getSnapshot() {
   return localStorage.getItem(STORAGE_KEY) !== "false";

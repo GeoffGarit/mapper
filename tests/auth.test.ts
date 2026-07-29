@@ -96,7 +96,7 @@ describe("authentication services", () => {
     await createSession(user.id);
     expect(mocks.database.session.create).toHaveBeenCalled();
     expect(mocks.cookieStore.set).toHaveBeenLastCalledWith(
-      "mapperjs_session",
+      "mapper_session",
       expect.stringMatching(/^[a-f\d]{64}$/),
       expect.objectContaining({ httpOnly: true, sameSite: "lax", secure: false }),
     );
@@ -104,7 +104,7 @@ describe("authentication services", () => {
     vi.stubEnv("NODE_ENV", "production");
     await createSession(user.id);
     expect(mocks.cookieStore.set).toHaveBeenLastCalledWith(
-      "mapperjs_session",
+      "mapper_session",
       expect.any(String),
       expect.objectContaining({ secure: true }),
     );
@@ -135,7 +135,7 @@ describe("authentication services", () => {
   it("deletes sessions with and without an existing cookie", async () => {
     await deleteSession();
     expect(mocks.database.session.deleteMany).not.toHaveBeenCalled();
-    expect(mocks.cookieStore.delete).toHaveBeenCalledWith("mapperjs_session");
+    expect(mocks.cookieStore.delete).toHaveBeenCalledWith("mapper_session");
 
     mocks.cookieStore.get.mockReturnValue({ value: "token" });
     await deleteSession();

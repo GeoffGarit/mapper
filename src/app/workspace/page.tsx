@@ -25,7 +25,7 @@ export default async function WorkspacePage({
       <section className="mx-auto min-h-[calc(100vh-1rem)] max-w-7xl overflow-hidden rounded-2xl border bg-surface/90 shadow-xl shadow-black/5 backdrop-blur sm:min-h-[calc(100vh-4rem)] sm:rounded-[2rem] dark:shadow-black/30">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b px-4 py-4 sm:px-8 sm:py-5">
           <div>
-            <p className="font-display text-2xl tracking-[-0.04em]">MapperJS</p>
+            <p className="font-display text-2xl tracking-[-0.04em]">Mapper</p>
             <p className="mt-1 text-xs text-muted">Catalogue de @{user.username}</p>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-start sm:gap-3">

@@ -18,7 +18,7 @@ describe("GET /api/health", () => {
 
   it("reports the connected PostgreSQL database", async () => {
     const queryRaw = vi.fn().mockResolvedValue([
-      { database: "mapperjs", postgresVersion: "18.4" },
+      { database: "mapper", postgresVersion: "18.4" },
     ]);
     getDatabase.mockReturnValue({ $queryRaw: queryRaw });
 
@@ -30,7 +30,7 @@ describe("GET /api/health", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       status: "ok",
-      database: { database: "mapperjs", postgresVersion: "18.4" },
+      database: { database: "mapper", postgresVersion: "18.4" },
       timestamp: "2026-07-10T12:00:00.000Z",
     });
   });

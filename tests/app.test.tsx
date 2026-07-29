@@ -41,7 +41,7 @@ describe("application shell", () => {
     );
 
     expect(metadata).toEqual({
-      title: "MapperJS",
+      title: "Mapper",
       description: "Un espace de cartographie fictive sans limites.",
     });
     expect(markup).toContain('<html lang="fr">');

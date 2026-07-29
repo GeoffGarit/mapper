@@ -13,7 +13,7 @@ import type { ThemePreference } from "@/lib/theme";
 import { getDatabase } from "@/lib/database";
 
 const scrypt = promisify(nodeScrypt);
-const SESSION_COOKIE = "mapperjs_session";
+const SESSION_COOKIE = "mapper_session";
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type CurrentUser = {
