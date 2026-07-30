@@ -48,11 +48,15 @@ export async function getMapAccess(mapId: string, userId?: string, isAdmin = fal
         where: { userId: userId ?? "__anonymous__" },
         select: { role: true },
       },
+      themePreferences: {
+        where: { userId: userId ?? "__anonymous__" },
+        select: { theme: true },
+      },
       waterAreas: { orderBy: { createdAt: "asc" } },
       forestAreas: { orderBy: { createdAt: "asc" } },
       reliefAreas: { orderBy: { createdAt: "asc" } },
       eraserStrokes: { orderBy: { createdAt: "asc" } },
-      roadPresets: { orderBy: { createdAt: "asc" } },
+      roadPresets: { orderBy: { createdAt: "asc" }, include: { preset: true } },
       roadSegments: { orderBy: { createdAt: "asc" } },
     },
   });
@@ -65,8 +69,9 @@ export async function getMapAccess(mapId: string, userId?: string, isAdmin = fal
   const invitation = map.invitations[0];
   const canRead = map.visibility === "PUBLIC" || isOwner || Boolean(invitation) || isAdmin;
   const canEdit = isOwner || invitation?.role === "EDITOR";
+  const mapTheme = map.themePreferences[0]?.theme ?? map.defaultTheme;
 
-  return { map, canRead, canEdit, isOwner };
+  return { map, canRead, canEdit, isOwner, mapTheme };
 }
 
 export async function inviteUserToMap(input: {

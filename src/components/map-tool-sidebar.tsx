@@ -86,6 +86,7 @@ export function MapToolSidebar({
   onRoadDebugChange,
   pedestrianDebug,
   roadDebug,
+  themeControl,
 }: {
   brushShape: BrushShape;
   brushWidth: number;
@@ -101,6 +102,7 @@ export function MapToolSidebar({
   onRoadDebugChange: (visible: boolean) => void;
   pedestrianDebug: boolean;
   roadDebug: boolean;
+  themeControl?: React.ReactNode;
 }) {
   const [openMenu, setOpenMenu] = useState<"TOPOGRAPHY" | "TRANSPORT" | "ZONING">(
     mode === "ROAD" ? "TRANSPORT" : "TOPOGRAPHY",
@@ -117,13 +119,14 @@ export function MapToolSidebar({
       onPointerDown={(event) => event.stopPropagation()}
       onWheel={(event) => event.stopPropagation()}
     >
-      <div className="grid gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
         <ModeButton active={mode === "NAVIGATION"} label="Navigation" onClick={() => onModeChange("NAVIGATION")}>
           <svg aria-hidden="true" className="size-4 shrink-0 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path d="M8 11V6a2 2 0 1 1 4 0v4-2a2 2 0 1 1 4 0v3-1a2 2 0 1 1 4 0v5c0 4-2.5 7-7 7h-1c-2.5 0-4-1-5.5-3L3 14a2 2 0 0 1 3-2l2 2v-3Z" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
             <circle cx="19" cy="5" fill="var(--surface)" r="3.5" /><path d="M19 4.5v2m0-4h.01" strokeLinecap="round" strokeWidth="1.4" />
           </svg>
         </ModeButton>
+        {themeControl}
       </div>
 
       <div className="mt-2 grid gap-1">

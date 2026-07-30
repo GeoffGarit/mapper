@@ -26,6 +26,8 @@ const baseMap = {
   visibility: "PRIVATE",
   creator: { id: "owner-1", username: "alice" },
   invitations: [],
+  defaultTheme: "DARK",
+  themePreferences: [],
 };
 
 describe("map services", () => {
@@ -66,12 +68,12 @@ describe("map services", () => {
   });
 
   it("allows owners to read and edit private maps", async () => {
-    await expect(getMapAccess("map-1", "owner-1")).resolves.toMatchObject({ canRead: true, canEdit: true, isOwner: true });
+    await expect(getMapAccess("map-1", "owner-1")).resolves.toMatchObject({ canRead: true, canEdit: true, isOwner: true, mapTheme: "DARK" });
   });
 
   it("applies viewer and editor invitations", async () => {
-    mocks.database.mapDocument.findUnique.mockResolvedValue({ ...baseMap, invitations: [{ role: "VIEWER" }] });
-    await expect(getMapAccess("map-1", "guest-1")).resolves.toMatchObject({ canRead: true, canEdit: false });
+    mocks.database.mapDocument.findUnique.mockResolvedValue({ ...baseMap, invitations: [{ role: "VIEWER" }], themePreferences: [{ theme: "LIGHT" }] });
+    await expect(getMapAccess("map-1", "guest-1")).resolves.toMatchObject({ canRead: true, canEdit: false, mapTheme: "LIGHT" });
     mocks.database.mapDocument.findUnique.mockResolvedValue({ ...baseMap, invitations: [{ role: "EDITOR" }] });
     await expect(getMapAccess("map-1", "guest-1")).resolves.toMatchObject({ canRead: true, canEdit: true });
   });

@@ -7,6 +7,7 @@ const actions = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), createFore
 vi.mock("@/app/actions/maps", () => ({ createWaterAreaAction: actions.create, updateWaterAreaAction: actions.update, createForestAreaAction: actions.createForest, updateForestAreaAction: actions.updateForest, createReliefAreaAction: actions.createRelief, updateReliefAreaAction: actions.updateRelief, createEraserStrokeAction: actions.createEraser, createRoadPresetAction: actions.createRoadPreset, createRoadSegmentAction: actions.createRoadSegment, updateRoadAxisAction: actions.updateRoadAxis, deleteRoadAxisAction: actions.deleteRoadAxis, deleteRoadPresetAction: actions.deleteRoadPreset, deleteAllMapObjectsAction: actions.deleteAll, deleteMapAreasAction: actions.deleteAreas, splitMapAreaAction: actions.split }));
 
 import { InteractiveMapCanvas } from "@/components/interactive-map-canvas";
+import { BUILT_IN_ROAD_PRESETS } from "@/lib/road-presets";
 
 describe("InteractiveMapCanvas", () => {
   beforeEach(() => {
@@ -40,6 +41,20 @@ describe("InteractiveMapCanvas", () => {
     expect(screen.getByLabelText("Coordonnées de la vue").textContent).toContain("x: 0.00");
     expect(screen.getByLabelText("Coordonnées de la vue").textContent).toContain("y: 0.00");
     expect(screen.getByLabelText("Coordonnées de la vue").textContent).toContain("z: 10.00");
+  });
+
+  it("places the compact map theme control directly after navigation", () => {
+    render(
+      <InteractiveMapCanvas
+        label="Carte"
+        mapThemeControl={<button aria-label="Thème de la carte" type="button">Thème</button>}
+      >
+        Contenu
+      </InteractiveMapCanvas>,
+    );
+    const navigation = screen.getByRole("button", { name: "Navigation" });
+    const themeControl = screen.getByRole("button", { name: "Thème de la carte" });
+    expect(navigation.parentElement?.lastElementChild).toBe(themeControl);
   });
 
   it("changes road drawing and snap modes with documented keyboard shortcuts", () => {
@@ -472,6 +487,31 @@ describe("InteractiveMapCanvas", () => {
     expect(Math.abs(input.points.at(-1)!.y - input.points.at(-2)!.y)).toBeLessThan(Math.abs(input.points.at(-1)!.x - input.points.at(-2)!.x));
   });
 
+  it("centers an intersection created on the body of a multi-lane road", async () => {
+    const preset = { id: "urban-divided", name: "Chaussées séparées", category: "URBAN" as const, lanesForward: 2, lanesBackward: 2, divided: true, medianWidth: 4, medianType: "PAVED" as const, sidewalkLeft: false, sidewalkRight: false, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false };
+    const target = { id: "intersection-target", name: "Axe principal", description: "", preset, speed: 50, method: "STRAIGHT" as const, points: [{ x: -100, y: 0 }, { x: 100, y: 0 }] };
+    render(<InteractiveMapCanvas initialRoadSegments={[target]} label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Routier" }));
+    actions.createRoadSegment.mockClear();
+
+    fireEvent.pointerDown(canvas, { pointerId: 130, button: 0, clientX: 150, clientY: 50 });
+    fireEvent.pointerUp(canvas, { pointerId: 130, clientX: 150, clientY: 50 });
+    fireEvent.pointerMove(canvas, { pointerId: 131, clientX: 250, clientY: 107 });
+
+    const snap = canvas.querySelector('[data-road-snap-target="axis"]');
+    expect(snap?.getAttribute("data-road-snap-offset")).toBe("0");
+    expect(snap?.getAttribute("cx")).toBe("50");
+    expect(snap?.getAttribute("cy")).toBe("0");
+
+    fireEvent.pointerDown(canvas, { pointerId: 131, button: 0, clientX: 250, clientY: 107 });
+    await act(async () => fireEvent.pointerUp(canvas, { pointerId: 131, clientX: 250, clientY: 107 }));
+    const input = actions.createRoadSegment.mock.calls.at(-1)?.[1] as { points: { x: number; y: number }[] };
+    expect(input.points.at(-1)).toEqual({ x: 50, y: 0 });
+  });
+
   it("uses the current segment direction when an initial road snaps to an endpoint", async () => {
     const preset = { id: "urban-one-way-1", name: "1 voie · sens unique", category: "URBAN" as const, lanesForward: 1, lanesBackward: 0, divided: false, medianWidth: 0, medianType: "NONE" as const, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 30, isCustom: false };
     const target = { id: "only-target", name: "Arrivée", description: "", preset, speed: 30, method: "STRAIGHT" as const, points: [{ x: 100, y: 50 }, { x: 150, y: 50 }] };
@@ -671,7 +711,7 @@ describe("InteractiveMapCanvas", () => {
     expect((Math.max(...points.map((point) => point.y)) + Math.min(...points.map((point) => point.y))) / 2).toBeCloseTo(0);
   });
 
-  it("snaps new roads to junction centers and to the roundabout centerline", () => {
+  it("snaps new roads to junction centers and to the roundabout centerline", async () => {
     const preset = { id: "junction-road", name: "Route", category: "URBAN" as const, lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE" as const, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false };
     const roundaboutPreset = { ...preset, id: "junction-road-roundabout", name: "Rond-point", lanesForward: 2, lanesBackward: 0, sidewalkRight: false };
     const radius = 20;
@@ -703,7 +743,13 @@ describe("InteractiveMapCanvas", () => {
     expect(canvas.querySelector('[data-road-snap-source="road"]')?.getAttribute("data-road-snap-offset")).toBe("0");
     fireEvent.click(screen.getByRole("button", { name: "Navigation" }));
     fireEvent.pointerDown(canvas, { pointerId: 128, button: 0, clientX: 200, clientY: 120 });
-    expect(screen.getByRole("form", { name: "Informations de l’axe routier" }).textContent).toContain("1 segment");
+    const roundaboutForm = screen.getByRole("form", { name: "Informations de l’axe routier" });
+    expect(roundaboutForm.textContent).toContain("1 segment");
+    fireEvent.change(screen.getByLabelText("Type de voirie de l’axe"), { target: { value: "urban-one-way-2" } });
+    await act(async () => fireEvent.submit(roundaboutForm));
+    expect(actions.updateRoadAxis).toHaveBeenLastCalledWith("map-1", expect.objectContaining({
+      preset: expect.objectContaining({ id: "urban-one-way-2-roundabout", lanesBackward: 0, name: "Rond-point · 2 voies · sens unique" }),
+    }));
 
     cleanup();
     const crossingRoads = [
@@ -726,13 +772,14 @@ describe("InteractiveMapCanvas", () => {
   });
 
   it("selects a complete road axis, edits its information and toggles network debug views", async () => {
-    const preset = { id: "urban-two-way", name: "2 × 1 voie · chaussées séparées", category: "URBAN" as const, lanesForward: 1, lanesBackward: 1, divided: true, medianWidth: 2, medianType: "NONE" as const, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false };
+    const preset = BUILT_IN_ROAD_PRESETS.find((candidate) => candidate.id === "urban-divided-4")!;
+    const customPreset = { ...BUILT_IN_ROAD_PRESETS.find((candidate) => candidate.id === "urban-one-way-2")!, id: "map-custom-road", name: "Boulevard personnalisé", isCustom: true };
     const roads = [
       { id: "axis-a", name: "Ancien nom", description: "Description", preset, speed: 0, method: "STRAIGHT" as const, points: [{ x: -100, y: 0 }, { x: 0, y: 0 }] },
       { id: "axis-b", name: "Ancien nom", description: "Description", preset, speed: 0, method: "STRAIGHT" as const, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] },
       { id: "pedestrian", name: "Traverse", description: "", preset: { ...preset, id: "ped", name: "Voie piétonne", category: "PEDESTRIAN" as const, lanesBackward: 0, divided: false, medianWidth: 0, sidewalkLeft: false, sidewalkRight: false }, speed: 20, method: "STRAIGHT" as const, points: [{ x: 50, y: -50 }, { x: 50, y: 50 }] },
     ];
-    render(<InteractiveMapCanvas initialRoadSegments={roads} label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
+    render(<InteractiveMapCanvas initialRoadPresets={[customPreset]} initialRoadSegments={roads} label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
     const canvas = screen.getByLabelText("Carte");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
     expect(canvas.querySelector('[data-road-crosswalk="true"]')).toBeTruthy();
@@ -747,13 +794,20 @@ describe("InteractiveMapCanvas", () => {
     expect(form.textContent).toContain("Longueur de l’axe");
     expect(canvas.querySelector("[data-road-axis-selection]")).toBeTruthy();
     expect(screen.getByLabelText("Limitation de vitesse de l’axe").textContent).toBe("50");
+    const roadTypeSelect = screen.getByLabelText("Type de voirie de l’axe") as HTMLSelectElement;
+    expect(roadTypeSelect.value).toBe("urban-divided-4");
+    expect(roadTypeSelect.className).toContain("road-axis-preset-select");
+    expect(screen.getByRole("option", { name: "Personnalisée · Boulevard personnalisé" })).toBeTruthy();
+    expect(form.querySelector('[data-road-preview="urban-divided-4"]')).toBeTruthy();
     expect(screen.getByDisplayValue("Ancien nom")).toBeTruthy();
     expect(screen.getByDisplayValue("50")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Boulevard test" } });
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Nouvelle description" } });
+    fireEvent.change(roadTypeSelect, { target: { value: customPreset.id } });
+    expect(form.querySelector('[data-road-preview="map-custom-road"]')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Vitesse/), { target: { value: "30" } });
     await act(async () => fireEvent.submit(form));
-    expect(actions.updateRoadAxis).toHaveBeenCalledWith("map-1", { segmentIds: ["axis-a", "axis-b"], name: "Boulevard test", description: "Nouvelle description", speed: 30 });
+    expect(actions.updateRoadAxis).toHaveBeenCalledWith("map-1", { segmentIds: ["axis-a", "axis-b"], name: "Boulevard test", description: "Nouvelle description", preset: customPreset, speed: 30 });
     expect(screen.getByText("Modifications enregistrées.")).toBeTruthy();
     actions.updateRoadAxis.mockResolvedValueOnce(false);
     await act(async () => fireEvent.submit(form));
@@ -772,6 +826,25 @@ describe("InteractiveMapCanvas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Debug piéton" }));
     fireEvent.click(screen.getByRole("button", { name: "Debug routier" }));
     expect(canvas.querySelector('[data-road-debug="vehicle"]')).toBeNull();
+  });
+
+  it("stops a selected road object at an intersection with another road type", () => {
+    const verticalPreset = { id: "urban-two-way", name: "Axe urbain", category: "URBAN" as const, lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE" as const, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false };
+    const crossingPreset = { ...verticalPreset, id: "rural-crossing", name: "Route rurale", category: "RURAL" as const, sidewalkLeft: false, sidewalkRight: false, defaultSpeed: 80 };
+    const roads = [
+      { id: "vertical-top", name: "Partie nord", description: "", preset: verticalPreset, speed: 50, method: "STRAIGHT" as const, points: [{ x: 0, y: -100 }, { x: 0, y: 0 }] },
+      { id: "vertical-bottom", name: "Partie sud", description: "", preset: verticalPreset, speed: 50, method: "STRAIGHT" as const, points: [{ x: 0, y: 0 }, { x: 0, y: 100 }] },
+      { id: "crossing", name: "Axe transversal", description: "", preset: crossingPreset, speed: 80, method: "STRAIGHT" as const, points: [{ x: -100, y: 0 }, { x: 100, y: 0 }] },
+    ];
+    render(<InteractiveMapCanvas initialRoadSegments={roads} label="Carte">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+
+    fireEvent.pointerDown(canvas, { pointerId: 132, button: 0, clientX: 200, clientY: 50 });
+
+    expect(screen.getByRole("form", { name: "Informations de l’axe routier" }).textContent).toContain("1 segment");
+    const selectedRoadIds = [...canvas.querySelectorAll("[data-road-axis-selection] [data-road-id]")].map((road) => road.getAttribute("data-road-id"));
+    expect(selectedRoadIds).toEqual(["vertical-top"]);
   });
 
   it("deletes the selected road axis from its information panel after confirmation", async () => {
@@ -885,6 +958,22 @@ describe("InteractiveMapCanvas", () => {
     await act(async () => Promise.resolve());
     expect(screen.queryByRole("button", { name: "Rue sauvegardée" })).toBeNull();
     expect(screen.getByText("Preset sélectionné").nextElementSibling?.textContent).toBe("1 voie · sens unique");
+  });
+
+  it("uses the administered default catalogue and falls back across categories", async () => {
+    const ruralDefault = { ...BUILT_IN_ROAD_PRESETS.find((preset) => preset.category === "RURAL")!, id: "admin-rural", name: "Route administrée" };
+    const custom = { ...BUILT_IN_ROAD_PRESETS.find((preset) => preset.category === "URBAN")!, id: "custom-urban", name: "Rue custom", isCustom: true };
+    render(<InteractiveMapCanvas initialDefaultRoadPresets={[ruralDefault]} initialRoadPresets={[custom]} label="Carte" mapId="map-1">Contenu</InteractiveMapCanvas>);
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Routier" }));
+    expect(screen.getByRole("button", { name: "Route administrée" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: "1 voie · sens unique" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Presets customs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rue custom" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer le preset Rue custom" }));
+    await act(async () => Promise.resolve());
+    expect(screen.getByText("Preset sélectionné").nextElementSibling?.textContent).toBe("Route administrée");
   });
 
   it("cancels animated navigation when the user starts panning", () => {
@@ -1327,6 +1416,7 @@ describe("InteractiveMapCanvas", () => {
     expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
     fireEvent.pointerDown(canvas, { pointerId: 2, clientX: 200, clientY: 150 });
     expect((screen.getByDisplayValue("Rue publique") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Type de voirie de l’axe") as HTMLSelectElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Enregistrer" })).toBeNull();
     fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
     fireEvent.click(screen.getByRole("button", { name: "Routier" }));

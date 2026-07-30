@@ -6,6 +6,19 @@ export type RoadIntersection = { point: Point; roadIds: string[]; crosswalk: boo
 export type RoadFragment = { source: RoadSegmentData; points: Point[] };
 export type RoadSnapTarget = { point: Point; roadId: string; endpoint: "START" | "END" | null; lineOffset: number; tangent: Point };
 
+export function centerInteriorRoadSnap(target: RoadSnapTarget | null): RoadSnapTarget | null {
+  if (!target || target.endpoint || target.lineOffset === 0) return target;
+  const tangentLength = Math.max(Number.EPSILON, Math.hypot(target.tangent.x, target.tangent.y));
+  return {
+    ...target,
+    point: {
+      x: target.point.x + target.tangent.y / tangentLength * target.lineOffset,
+      y: target.point.y - target.tangent.x / tangentLength * target.lineOffset,
+    },
+    lineOffset: 0,
+  };
+}
+
 export function roadPolylineLength(points: Point[]): number {
   return points.slice(1).reduce((total, point, index) => total + Math.hypot(point.x - points[index].x, point.y - points[index].y), 0);
 }
@@ -113,14 +126,18 @@ export function connectedRoadAxisIds(roads: RoadSegmentData[], selectedId: strin
     }
     return [...selected];
   }
-  const roundaboutContacts = new Set(roadIntersections(roads)
-    .filter((intersection) => intersection.roadIds.some((id) => roadsById.get(id)?.preset.id.endsWith("-roundabout")))
-    .map((intersection) => pointKey(intersection.point)));
+  const intersections = roadIntersections(roads);
+  const axisBoundaries = new Set([
+    ...intersections.filter((intersection) => intersection.degree > 2).map((intersection) => pointKey(intersection.point)),
+    ...intersections
+      .filter((intersection) => intersection.roadIds.some((id) => roadsById.get(id)?.preset.id.endsWith("-roundabout")))
+      .map((intersection) => pointKey(intersection.point)),
+  ]);
   while (queue.length) {
     const road = roadsById.get(queue.shift()!)!;
     [road.points[0], road.points.at(-1)].forEach((point) => {
       if (!point) return;
-      if (roundaboutContacts.has(pointKey(point))) return;
+      if (axisBoundaries.has(pointKey(point))) return;
       const neighbours = endpoints.get(pointKey(point))!.filter((id) => belongsToAxis(roadsById.get(id)!));
       if (neighbours.length !== 2) return;
       neighbours.forEach((id) => { if (!selected.has(id)) { selected.add(id); queue.push(id); } });

@@ -49,6 +49,46 @@
   --glow-secondary: rgba(59, 7, 100, 0.22);
 }
 
+.map-theme-scope[data-map-theme="LIGHT"] {
+  color-scheme: light;
+  --canvas: #f1edff;
+  --surface: #fcfaff;
+  --ink: #211333;
+  --muted: #6f6285;
+  --line: #d8cef0;
+  --accent: #7c3aed;
+  --accent-strong: #5b21b6;
+  --grid-color: rgba(76, 29, 149, 0.1);
+}
+
+.map-theme-scope[data-map-theme="DARK"] {
+  color-scheme: dark;
+  --canvas: #0d0418;
+  --surface: #160923;
+  --ink: #f8f5ff;
+  --muted: #b6a9cc;
+  --line: #352143;
+  --accent: #a78bfa;
+  --accent-strong: #c4b5fd;
+  --grid-color: rgba(196, 181, 253, 0.08);
+}
+
+.map-theme-scope[data-map-theme="LIGHT"] .map-status-error {
+  color: #dc2626;
+}
+
+.map-theme-scope[data-map-theme="LIGHT"] .map-status-success {
+  color: #059669;
+}
+
+.map-theme-scope[data-map-theme="DARK"] .map-status-error {
+  color: #f87171;
+}
+
+.map-theme-scope[data-map-theme="DARK"] .map-status-success {
+  color: #34d399;
+}
+
 * {
   border-color: var(--line);
 }
@@ -70,6 +110,12 @@
 .road-preset-scroll::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.road-axis-preset-select,
+.road-axis-preset-select option {
+  color: var(--ink);
+  background-color: var(--surface);
 }
 
 body {

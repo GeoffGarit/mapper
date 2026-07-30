@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ findUsers: vi.fn(), findMaps: vi.fn() }));
-vi.mock("@/lib/database", () => ({ getDatabase: () => ({ user: { findMany: mocks.findUsers }, mapDocument: { findMany: mocks.findMaps } }) }));
+const mocks = vi.hoisted(() => ({ findUsers: vi.fn(), findMaps: vi.fn(), findRoadPresets: vi.fn() }));
+vi.mock("@/lib/database", () => ({ getDatabase: () => ({ user: { findMany: mocks.findUsers }, mapDocument: { findMany: mocks.findMaps }, defaultRoadPreset: { findMany: mocks.findRoadPresets } }) }));
 
 import { listAdminMaps, listAdminUsers } from "@/lib/admin";
+import { listDefaultRoadPresets } from "@/lib/default-road-presets";
 
 describe("admin listings", () => {
   it("lists users with moderation counts", async () => {
@@ -16,5 +17,12 @@ describe("admin listings", () => {
     mocks.findMaps.mockResolvedValue([{ id: "map-1" }]);
     await expect(listAdminMaps()).resolves.toEqual([{ id: "map-1" }]);
     expect(mocks.findMaps).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { updatedAt: "desc" }, include: expect.objectContaining({ creator: { select: { username: true, email: true } }, _count: { select: { invitations: true } } }) }));
+  });
+
+  it("lists global road presets as non-custom catalogue entries", async () => {
+    const preset = { id: "global", name: "Globale", category: "URBAN", lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE", sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50 };
+    mocks.findRoadPresets.mockResolvedValue([{ preset }]);
+    await expect(listDefaultRoadPresets()).resolves.toEqual([{ ...preset, isCustom: false }]);
+    expect(mocks.findRoadPresets).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { createdAt: "asc" }, select: { preset: { select: expect.objectContaining({ id: true, motorway: true }) } } }));
   });
 });

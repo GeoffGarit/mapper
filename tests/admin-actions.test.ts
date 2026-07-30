@@ -6,20 +6,48 @@ const mocks = vi.hoisted(() => ({
   deleteUsers: vi.fn(),
   updateMaps: vi.fn(),
   deleteMaps: vi.fn(),
+  createRoadPreset: vi.fn(),
+  updateRoadPreset: vi.fn(),
+  deleteRoadPresetDefinition: vi.fn(),
+  findDefaultRoadPreset: vi.fn(),
+  findDefaultRoadPresetDuplicate: vi.fn(),
+  countRoadPresets: vi.fn(),
+  deleteRoadPresets: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
-vi.mock("@/lib/database", () => ({ getDatabase: () => ({ user: { update: mocks.updateUser, deleteMany: mocks.deleteUsers }, mapDocument: { updateMany: mocks.updateMaps, deleteMany: mocks.deleteMaps } }) }));
+vi.mock("@/lib/database", () => ({ getDatabase: () => ({
+  user: { update: mocks.updateUser, deleteMany: mocks.deleteUsers },
+  mapDocument: { updateMany: mocks.updateMaps, deleteMany: mocks.deleteMaps },
+  roadPreset: { create: mocks.createRoadPreset, update: mocks.updateRoadPreset, deleteMany: mocks.deleteRoadPresetDefinition },
+  defaultRoadPreset: { findUnique: mocks.findDefaultRoadPreset, findFirst: mocks.findDefaultRoadPresetDuplicate, count: mocks.countRoadPresets, deleteMany: mocks.deleteRoadPresets },
+}) }));
 
-import { deleteAdminMapAction, deleteAdminUserAction, updateAdminMapVisibilityAction, updateAdminUserAction } from "@/app/actions/admin";
+import { createAdminRoadPresetAction, deleteAdminMapAction, deleteAdminRoadPresetAction, deleteAdminUserAction, updateAdminMapVisibilityAction, updateAdminRoadPresetAction, updateAdminUserAction } from "@/app/actions/admin";
+import type { RoadPresetInput } from "@/lib/road-presets";
 
 const state = { error: null, success: null };
 const form = (values: Record<string, string>) => {
   const data = new FormData();
   Object.entries(values).forEach(([key, value]) => data.set(key, value));
   return data;
+};
+const roadPreset: RoadPresetInput = {
+  name: "Boulevard global",
+  category: "URBAN",
+  lanesForward: 2,
+  lanesBackward: 2,
+  divided: true,
+  medianWidth: 3,
+  medianType: "PLANTED",
+  sidewalkLeft: true,
+  sidewalkRight: true,
+  cycleTrackLeft: false,
+  cycleTrackRight: false,
+  motorway: false,
+  defaultSpeed: 50,
 };
 
 describe("admin actions", () => {
@@ -29,6 +57,13 @@ describe("admin actions", () => {
     mocks.deleteUsers.mockResolvedValue({ count: 1 });
     mocks.updateMaps.mockResolvedValue({ count: 1 });
     mocks.deleteMaps.mockResolvedValue({ count: 1 });
+    mocks.createRoadPreset.mockResolvedValue({ id: "preset-1", ...roadPreset });
+    mocks.updateRoadPreset.mockResolvedValue({ id: "preset-1", ...roadPreset, name: "Boulevard modifié" });
+    mocks.deleteRoadPresetDefinition.mockResolvedValue({ count: 1 });
+    mocks.findDefaultRoadPreset.mockResolvedValue({ presetId: "preset-1" });
+    mocks.findDefaultRoadPresetDuplicate.mockResolvedValue(null);
+    mocks.countRoadPresets.mockResolvedValue(2);
+    mocks.deleteRoadPresets.mockResolvedValue({ count: 1 });
   });
 
   it("validates, normalizes and updates users", async () => {
@@ -68,5 +103,44 @@ describe("admin actions", () => {
     expect(mocks.deleteMaps).toHaveBeenCalledWith({ where: { id: "map-1" } });
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/library");
+  });
+
+  it("creates and updates valid default road presets", async () => {
+    await expect(createAdminRoadPresetAction(roadPreset)).resolves.toEqual({ error: null, preset: { id: "preset-1", ...roadPreset, isCustom: false } });
+    expect(mocks.createRoadPreset).toHaveBeenCalledWith({ data: { ...roadPreset, defaultSelection: { create: {} } } });
+    const motorway = { ...roadPreset, category: "RURAL" as const, divided: true, medianType: "NONE" as const, sidewalkLeft: false, sidewalkRight: false, cycleTrackLeft: false, cycleTrackRight: false, motorway: true };
+    mocks.createRoadPreset.mockResolvedValueOnce({ id: "motorway", ...motorway });
+    await expect(createAdminRoadPresetAction(motorway)).resolves.toEqual({ error: null, preset: { id: "motorway", ...motorway, isCustom: false } });
+    await expect(updateAdminRoadPresetAction("preset-1", { ...roadPreset, name: "Boulevard modifié" })).resolves.toEqual({
+      error: null,
+      preset: { id: "preset-1", ...roadPreset, name: "Boulevard modifié", isCustom: false },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/maps/[mapId]", "page");
+  });
+
+  it("validates default road presets and reports persistence conflicts", async () => {
+    await expect(createAdminRoadPresetAction({ ...roadPreset, lanesForward: 0, lanesBackward: 0 })).resolves.toEqual({ error: "Vérifiez les paramètres du preset.", preset: null });
+    await expect(createAdminRoadPresetAction({ ...roadPreset, motorway: true })).resolves.toEqual({ error: "Vérifiez les paramètres du preset.", preset: null });
+    await expect(updateAdminRoadPresetAction("", roadPreset)).resolves.toEqual({ error: "Vérifiez les paramètres du preset.", preset: null });
+    await expect(updateAdminRoadPresetAction("preset-1", { ...roadPreset, defaultSpeed: 0 })).resolves.toEqual({ error: "Vérifiez les paramètres du preset.", preset: null });
+    mocks.createRoadPreset.mockRejectedValueOnce(new Error("unique"));
+    await expect(createAdminRoadPresetAction(roadPreset)).resolves.toEqual({ error: "Un preset de cette catégorie utilise déjà ce nom.", preset: null });
+    mocks.updateRoadPreset.mockRejectedValueOnce(new Error("missing"));
+    await expect(updateAdminRoadPresetAction("preset-1", roadPreset)).resolves.toEqual({ error: "Preset introuvable ou nom déjà utilisé dans cette catégorie.", preset: null });
+    mocks.findDefaultRoadPresetDuplicate.mockResolvedValueOnce({ presetId: "duplicate" });
+    await expect(createAdminRoadPresetAction(roadPreset)).resolves.toEqual({ error: "Un preset de cette catégorie utilise déjà ce nom.", preset: null });
+    mocks.findDefaultRoadPreset.mockResolvedValueOnce(null);
+    await expect(updateAdminRoadPresetAction("missing", roadPreset)).resolves.toEqual({ error: "Preset introuvable ou nom déjà utilisé dans cette catégorie.", preset: null });
+  });
+
+  it("deletes default road presets while preserving a non-empty catalogue", async () => {
+    await expect(deleteAdminRoadPresetAction("")).resolves.toEqual({ error: "Preset introuvable." });
+    mocks.countRoadPresets.mockResolvedValueOnce(1);
+    await expect(deleteAdminRoadPresetAction("last")).resolves.toEqual({ error: "Le catalogue doit conserver au moins un preset." });
+    mocks.deleteRoadPresets.mockResolvedValueOnce({ count: 0 });
+    await expect(deleteAdminRoadPresetAction("missing")).resolves.toEqual({ error: "Preset introuvable." });
+    await expect(deleteAdminRoadPresetAction("preset-1")).resolves.toEqual({ error: null });
+    expect(mocks.deleteRoadPresets).toHaveBeenLastCalledWith({ where: { presetId: "preset-1" } });
+    expect(mocks.deleteRoadPresetDefinition).toHaveBeenCalledWith({ where: { id: "preset-1", defaultSelection: null, mapSelections: { none: {} } } });
   });
 });

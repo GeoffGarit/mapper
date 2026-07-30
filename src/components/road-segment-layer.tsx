@@ -333,9 +333,15 @@ export function RoadRoundaboutMask({ id, roads }: { id: string; roads: RoadSegme
 export function RoadSegmentLayer({ roads, roundaboutContext = roads }: { roads: RoadSegmentData[]; roundaboutContext?: RoadSegmentData[] }) {
   const renderedRoads = mergeRoadContinuations(roads).sort((first, second) => Number(first.preset.id.endsWith("-roundabout")) - Number(second.preset.id.endsWith("-roundabout")));
   const roundabouts = mergeRoundaboutFragments(roundaboutContext).filter((road) => road.preset.id.endsWith("-roundabout") && road.points.length > 2);
+  const touchesAnotherRoad = (road: RoadSegmentData, point: Point) => {
+    const ownIds = new Set([road.id, ...road.sourceIds!]);
+    return roundaboutContext.some((candidate) => !ownIds.has(candidate.id) && pointPolylineDistance(point, candidate.points) < 0.001);
+  };
+  const isConnectedEndpoint = (road: RoadSegmentData, point: Point) => touchesAnotherRoad(road, point)
+    || roundabouts.some((roundabout) => pointPolylineDistance(point, roundabout.points) < 0.001);
   const endCaps = (road: RoadSegmentData): RoadEndCapVisibility => ({
-    start: !roundabouts.some((roundabout) => pointPolylineDistance(road.points[0], roundabout.points) < 0.001),
-    end: !roundabouts.some((roundabout) => pointPolylineDistance(road.points.at(-1)!, roundabout.points) < 0.001),
+    start: !isConnectedEndpoint(road, road.points[0]),
+    end: !isConnectedEndpoint(road, road.points.at(-1)!),
   });
   if (!roundaboutClearances(roads).length) return renderedRoads.map((road) => <RoadSegmentGraphic endCaps={endCaps(road)} key={road.id} road={road} />);
   const maskId = `road-roundabout-mask-${roads.map((road) => road.id.replace(/[^a-zA-Z0-9_-]/g, "-")).join("-")}`;

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { RoadPresetPreview } from "@/components/road-preset-preview";
 import { mergeRoadContinuations, mergeRoundaboutFragments, roadAxisAtPoint, RoadAxisHighlight, RoadNetworkOverlay, RoadSegmentGraphic, RoadSegmentLayer, type RoadSegmentData } from "@/components/road-segment-layer";
-import { connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadEndTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, splitRoadsAtIntersections } from "@/lib/road-network";
+import { centerInteriorRoadSnap, connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadEndTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, splitRoadsAtIntersections } from "@/lib/road-network";
 import { asRoundaboutPreset, BUILT_IN_ROAD_PRESETS, defaultRoundaboutInnerRadius, ROAD_CATEGORY_LABELS, ROAD_MEDIAN_LABELS, roadPresetWidthMeters, roadSnapOffsets, type RoadPresetData } from "@/lib/road-presets";
 
 const custom = (overrides: Partial<RoadPresetData>): RoadPresetData => ({
@@ -213,6 +213,17 @@ describe("road presets", () => {
     expect(preview).toContain('data-road-preview="true"');
     expect(preview).toContain('opacity="0.72"');
     expect(layer).toContain('data-road-id="segment"');
+    const north = { ...road, id: "north", preset: custom({ id: "narrow", sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: -50 }, { x: 0, y: 0 }] };
+    const south = { ...road, id: "south", preset: custom({ id: "narrow", sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: 0 }, { x: 0, y: 50 }] };
+    const crossingPreset = custom({ id: "wide", lanesForward: 2, lanesBackward: 2, divided: true, medianWidth: 3, sidewalkLeft: true, sidewalkRight: true });
+    const west = { ...road, id: "west", preset: crossingPreset, points: [{ x: -50, y: 0 }, { x: 0, y: 0 }] };
+    const east = { ...road, id: "east", preset: crossingPreset, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }] };
+    const intersectionLayer = renderToStaticMarkup(<RoadSegmentLayer roads={[north, south, west, east]} />);
+    expect(intersectionLayer.match(/data-road-end-cap=/g)).toHaveLength(4);
+    expect(intersectionLayer.match(/data-road-end-sidewalk="true"/g)).toHaveLength(4);
+    const selectedIntersectionLayer = renderToStaticMarkup(<RoadSegmentLayer roads={[north]} roundaboutContext={[north, south, west, east]} />);
+    expect(selectedIntersectionLayer).toContain('data-road-end-cap="start"');
+    expect(selectedIntersectionLayer).not.toContain('data-road-end-cap="end"');
     expect(renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, points: [] }} />)).toBe("");
     expect(renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] }} />)).toBe("");
     const oneWay = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, preset: custom({ lanesForward: 1, lanesBackward: 0 }) }} />);
@@ -310,7 +321,8 @@ describe("road presets", () => {
     const branch = road("branch", [{ x: -10, y: -10 }, { x: -10, y: 0 }]);
     expect(connectedRoadAxisIds([chainA, chainB], "a").sort()).toEqual(["a", "b"]);
     expect(connectedRoadAxisIds([chainA, chainB, branch], "a")).toEqual(["a"]);
-    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, speed: 30 }], "a").sort()).toEqual(["a", "b"]);
+    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, speed: 30 }], "a")).toEqual(["a"]);
+    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, preset: custom({ id: "branch-type" }) }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA, { ...chainB, speed: 30 }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA, { ...chainB, preset: custom({ id: "another-type" }) }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA], "missing")).toEqual(["missing"]);
@@ -349,7 +361,12 @@ describe("road presets", () => {
     const multiLane = road("multi-lane-snap", [{ x: 0, y: 0 }, { x: 100, y: 0 }], { lanesBackward: 2, lanesForward: 2, divided: true, medianWidth: 4 });
     const laneOffset = roadSnapOffsets(multiLane.preset).find((offset) => Math.abs(offset) > 1)!;
     expect(roadSnapOffsets(multiLane.preset).length).toBe(5);
-    expect(nearestRoadSnap([multiLane], { x: 50, y: laneOffset + 0.1 }, 2)).toEqual({ point: { x: 50, y: laneOffset }, roadId: "multi-lane-snap", endpoint: null, lineOffset: laneOffset, tangent: { x: 100, y: 0 } });
+    const laneSnap = nearestRoadSnap([multiLane], { x: 50, y: laneOffset + 0.1 }, 2);
+    expect(laneSnap).toEqual({ point: { x: 50, y: laneOffset }, roadId: "multi-lane-snap", endpoint: null, lineOffset: laneOffset, tangent: { x: 100, y: 0 } });
+    expect(centerInteriorRoadSnap(laneSnap)).toEqual({ point: { x: 50, y: 0 }, roadId: "multi-lane-snap", endpoint: null, lineOffset: 0, tangent: { x: 100, y: 0 } });
+    expect(centerInteriorRoadSnap({ ...laneSnap!, endpoint: "END" })).toEqual({ ...laneSnap!, endpoint: "END" });
+    expect(centerInteriorRoadSnap({ ...laneSnap!, lineOffset: 0 })).toEqual({ ...laneSnap!, lineOffset: 0 });
+    expect(centerInteriorRoadSnap(null)).toBeNull();
     expect(roadSnapOffsets({ ...multiLane.preset, category: "PEDESTRIAN" })).toEqual([0]);
     expect(roadSnapOffsets(custom({ category: "RURAL", lanesBackward: 2, lanesForward: 2, divided: true, medianWidth: 4, cycleTrackLeft: true, motorway: true })).length).toBe(5);
     expect(roadSnapOffsets(custom({ category: "RURAL", lanesBackward: 0, lanesForward: 2, motorway: true })).length).toBe(3);

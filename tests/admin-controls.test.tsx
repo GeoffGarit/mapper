@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ state: { error: null as string | null, success: null as string | null }, pending: false }));
+const mocks = vi.hoisted(() => ({
+  state: { error: null as string | null, success: null as string | null },
+  pending: false,
+  createRoadPreset: vi.fn(),
+  updateRoadPreset: vi.fn(),
+  deleteRoadPreset: vi.fn(),
+}));
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
   return { ...actual, useActionState: () => [mocks.state, vi.fn(), mocks.pending] };
@@ -12,19 +18,37 @@ vi.mock("react-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-dom")>();
   return { ...actual, useFormStatus: () => ({ pending: mocks.pending }) };
 });
-vi.mock("@/app/actions/admin", () => ({ updateAdminUserAction: vi.fn(), deleteAdminUserAction: vi.fn(), updateAdminMapVisibilityAction: vi.fn(), deleteAdminMapAction: vi.fn() }));
+vi.mock("@/app/actions/admin", () => ({
+  updateAdminUserAction: vi.fn(),
+  deleteAdminUserAction: vi.fn(),
+  updateAdminMapVisibilityAction: vi.fn(),
+  deleteAdminMapAction: vi.fn(),
+  createAdminRoadPresetAction: mocks.createRoadPreset,
+  updateAdminRoadPresetAction: mocks.updateRoadPreset,
+  deleteAdminRoadPresetAction: mocks.deleteRoadPreset,
+}));
 
 import { AdminMapCard } from "@/components/admin-map-card";
+import { AdminRoadPresetManager } from "@/components/admin-road-preset-manager";
 import { AdminUserCard } from "@/components/admin-user-card";
+import type { RoadPresetData } from "@/lib/road-presets";
 
 const user = { id: "user-1", email: "alice@example.com", username: "alice", admin: false, createdAt: "2 juil. 2026", mapCount: 2, sessionCount: 1, current: false };
 const map = { id: "map-1", name: "Eldoria", description: "Ancien monde", visibility: "PUBLIC" as const, creatorUsername: "alice", creatorEmail: "alice@example.com", updatedAt: "3 juil. 2026", invitationCount: 2 };
+const roadPresets: RoadPresetData[] = [
+  { id: "pedestrian", name: "Chemin", category: "PEDESTRIAN", lanesForward: 1, lanesBackward: 0, divided: false, medianWidth: 0, medianType: "NONE", sidewalkLeft: false, sidewalkRight: false, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 6, isCustom: false },
+  { id: "urban", name: "Boulevard", category: "URBAN", lanesForward: 2, lanesBackward: 1, divided: true, medianWidth: 3, medianType: "PLANTED", sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false },
+  { id: "rural", name: "Route", category: "RURAL", lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE", sidewalkLeft: false, sidewalkRight: false, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 80, isCustom: false },
+];
 
 describe("admin controls", () => {
   beforeEach(() => {
     mocks.state.error = null;
     mocks.state.success = null;
     mocks.pending = false;
+    mocks.createRoadPreset.mockReset();
+    mocks.updateRoadPreset.mockReset();
+    mocks.deleteRoadPreset.mockReset();
     vi.stubGlobal("confirm", vi.fn(() => true));
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -95,5 +119,74 @@ describe("admin controls", () => {
     const event = new Event("submit", { bubbles: true, cancelable: true });
     form.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("creates a global road preset with every configurable road field", async () => {
+    const created = { ...roadPresets[2], id: "created", name: "Nationale", lanesForward: 3, lanesBackward: 2, divided: true, medianWidth: 4, medianType: "PAVED" as const, sidewalkLeft: true, cycleTrackLeft: true, cycleTrackRight: true, defaultSpeed: 90 };
+    mocks.createRoadPreset.mockResolvedValue({ error: null, preset: created });
+    render(<AdminRoadPresetManager initialPresets={roadPresets} />);
+    expect(screen.getByText("Presets routiers par défaut")).toBeTruthy();
+    expect(screen.getByText("3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un preset" }));
+    const category = screen.getByLabelText("Catégorie");
+    fireEvent.change(category, { target: { value: "PEDESTRIAN" } });
+    fireEvent.change(category, { target: { value: "URBAN" } });
+    fireEvent.change(category, { target: { value: "RURAL" } });
+    fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Nationale" } });
+    fireEvent.change(screen.getByLabelText("Voies sens A"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Voies sens B"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Vitesse par défaut"), { target: { value: "90" } });
+    fireEvent.click(screen.getByLabelText("Chaussées séparées"));
+    fireEvent.change(screen.getByLabelText("Distance entre chaussées (m)"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Séparation"), { target: { value: "PAVED" } });
+    fireEvent.click(screen.getByLabelText("Trottoir à gauche"));
+    fireEvent.click(screen.getByLabelText("Trottoir à droite"));
+    fireEvent.click(screen.getByLabelText("Piste cyclable à gauche"));
+    fireEvent.click(screen.getByLabelText("Piste cyclable à droite"));
+    fireEvent.click(screen.getByLabelText("Configuration autoroutière"));
+    expect((screen.getByLabelText("Trottoir à gauche") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Configuration autoroutière"));
+    fireEvent.click(screen.getByLabelText("Trottoir à gauche"));
+    fireEvent.click(screen.getByLabelText("Piste cyclable à gauche"));
+    fireEvent.click(screen.getByLabelText("Piste cyclable à droite"));
+    fireEvent.change(screen.getByLabelText("Séparation"), { target: { value: "PAVED" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Créer le preset" }).closest("form")!);
+    await waitFor(() => expect(mocks.createRoadPreset).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("Nationale")).toBeTruthy());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("edits a global road preset and closes editors", async () => {
+    mocks.updateRoadPreset.mockResolvedValue({ error: null, preset: { ...roadPresets[1], name: "Grand boulevard" } });
+    render(<AdminRoadPresetManager initialPresets={roadPresets} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Modifier" })[1]);
+    expect(screen.getByRole("dialog", { name: "Modifier Boulevard" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Grand boulevard" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Enregistrer" }).closest("form")!);
+    await waitFor(() => expect(screen.getByText("Grand boulevard")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fermer l’éditeur" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows preset save and deletion errors and honors deletion confirmation", async () => {
+    mocks.createRoadPreset.mockResolvedValue({ error: "Preset invalide", preset: null });
+    mocks.deleteRoadPreset.mockResolvedValueOnce({ error: "Suppression refusée" }).mockResolvedValueOnce({ error: null });
+    render(<AdminRoadPresetManager initialPresets={roadPresets} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un preset" }));
+    fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Test global" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Créer le preset" }).closest("form")!);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Preset invalide"));
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    vi.mocked(confirm).mockReturnValueOnce(false);
+    fireEvent.click(screen.getAllByRole("button", { name: "Supprimer" })[0]);
+    expect(mocks.deleteRoadPreset).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Supprimer" })[0]);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Suppression refusée"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Supprimer" })[0]);
+    await waitFor(() => expect(screen.queryByText("Chemin")).toBeNull());
   });
 });

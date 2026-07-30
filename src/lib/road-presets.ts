@@ -21,6 +21,8 @@ export type RoadPresetData = {
   isCustom: boolean;
 };
 
+export type RoadPresetInput = Omit<RoadPresetData, "id" | "isCustom">;
+
 type BuiltInRoadPreset = Omit<RoadPresetData, "isCustom" | "medianType" | "medianWidth" | "motorway" | "sidewalkLeft" | "sidewalkRight" | "cycleTrackLeft" | "cycleTrackRight"> &
   Partial<Pick<RoadPresetData, "medianType" | "medianWidth" | "motorway">> & { sidewalks: boolean; cycleTracks: boolean };
 
