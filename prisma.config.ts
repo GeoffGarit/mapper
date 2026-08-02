@@ -4,7 +4,7 @@ import { defineConfig } from "prisma/config";
 
 const databaseUrl =
   process.env.DATABASE_URL ??
-  "postgresql://mapperjs:mapperjs@localhost:5432/mapperjs";
+  "postgresql://mapper:mapper@localhost:5432/mapper";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

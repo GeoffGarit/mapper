@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   getCurrentUser: vi.fn(),
   getMapAccess: vi.fn(),
+  findMapTheme: vi.fn(),
   findWater: vi.fn(),
   updateWater: vi.fn(),
   deleteWater: vi.fn(),
@@ -70,6 +71,7 @@ vi.mock("@/lib/maps", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/maps")>();
   return { ...actual, inviteUserToMap: mocks.inviteUserToMap, getMapAccess: mocks.getMapAccess };
 });
+vi.mock("@/lib/map-themes", () => ({ findMapTheme: mocks.findMapTheme }));
 
 import {
   createMapAction,
@@ -114,6 +116,7 @@ describe("map actions", () => {
     mocks.updateMany.mockResolvedValue({ count: 1 });
     mocks.getCurrentUser.mockResolvedValue({ id: "owner-1" });
     mocks.getMapAccess.mockResolvedValue({ canEdit: true, isOwner: false });
+    mocks.findMapTheme.mockResolvedValue({ id: "mapper-light" });
     mocks.upsertMapTheme.mockResolvedValue({});
     mocks.updateMapDocument.mockResolvedValue({});
     mocks.createWater.mockResolvedValue({ id: "water-1" });
@@ -171,8 +174,8 @@ describe("map actions", () => {
       data: {
         ...mapData,
         creatorId: "owner-1",
-        defaultTheme: "LIGHT",
-        themePreferences: { create: { userId: "owner-1", theme: "LIGHT" } },
+        defaultThemeId: "mapper-light",
+        themePreferences: { create: { userId: "owner-1", themeId: "mapper-light" } },
       },
     }));
     expect(mocks.redirect).toHaveBeenCalledWith("/maps/map-1");
@@ -182,35 +185,42 @@ describe("map actions", () => {
     mocks.requireUser.mockResolvedValueOnce({ id: "owner-1", theme: "DARK" });
     await createMapAction(mapState, form(mapData));
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ defaultTheme: "DARK" }),
+      data: expect.objectContaining({ defaultThemeId: "mapper-dark" }),
     }));
 
-    await createMapAction(mapState, form({ ...mapData, defaultTheme: "LIGHT" }));
+    await createMapAction(mapState, form({ ...mapData, defaultThemeId: "interstate-light" }));
     expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ defaultTheme: "LIGHT" }),
+      data: expect.objectContaining({ defaultThemeId: "interstate-light" }),
+    }));
+
+    mocks.findMapTheme.mockResolvedValueOnce(null);
+    await createMapAction(mapState, form({ ...mapData, defaultThemeId: "missing-theme" }));
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ defaultThemeId: "mapper-light" }),
     }));
   });
 
   it("stores map themes only for editors and updates the owner's default", async () => {
-    await expect(updateMapThemeAction("map-1", "sepia" as "DARK")).resolves.toBe(false);
+    mocks.findMapTheme.mockResolvedValueOnce(null);
+    await expect(updateMapThemeAction("map-1", "sepia")).resolves.toBe(false);
     mocks.getCurrentUser.mockResolvedValueOnce(null);
-    await expect(updateMapThemeAction("map-1", "DARK")).resolves.toBe(false);
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(false);
     mocks.getMapAccess.mockResolvedValueOnce({ canEdit: false, isOwner: false });
-    await expect(updateMapThemeAction("map-1", "DARK")).resolves.toBe(false);
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(false);
 
-    await expect(updateMapThemeAction("map-1", "DARK")).resolves.toBe(true);
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(true);
     expect(mocks.upsertMapTheme).toHaveBeenCalledWith({
       where: { mapId_userId: { mapId: "map-1", userId: "owner-1" } },
-      create: { mapId: "map-1", userId: "owner-1", theme: "DARK" },
-      update: { theme: "DARK" },
+      create: { mapId: "map-1", userId: "owner-1", themeId: "mapper-dark" },
+      update: { themeId: "mapper-dark" },
     });
     expect(mocks.updateMapDocument).not.toHaveBeenCalled();
 
     mocks.getMapAccess.mockResolvedValueOnce({ canEdit: true, isOwner: true });
-    await expect(updateMapThemeAction("map-1", "LIGHT")).resolves.toBe(true);
+    await expect(updateMapThemeAction("map-1", "mapper-light")).resolves.toBe(true);
     expect(mocks.updateMapDocument).toHaveBeenCalledWith({
       where: { id: "map-1" },
-      data: { defaultTheme: "LIGHT" },
+      data: { defaultThemeId: "mapper-light" },
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/maps/map-1");
   });

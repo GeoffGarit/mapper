@@ -15,7 +15,7 @@ import { setGridVisibility, useGridVisibility } from "@/components/map-grid-togg
 import { MapToolSidebar, type MapToolMode } from "@/components/map-tool-sidebar";
 import { RoadPresetEditor } from "@/components/road-preset-editor";
 import { RoadPresetPreview } from "@/components/road-preset-preview";
-import { mergeRoundaboutFragments, roadAxisAtPoint, RoadNetworkOverlay, RoadRoundaboutMask, RoadSegmentGraphic, RoadSegmentLayer, type RoadSegmentData } from "@/components/road-segment-layer";
+import { mergeRoundaboutFragments, roadAxisAtPoint, RoadNetworkOverlay, RoadRoundaboutMask, RoadSegmentGraphic, RoadSegmentLayer, RoadThemeDefs, type RoadSegmentData } from "@/components/road-segment-layer";
 import {
   clampZoom,
   distanceBetween,
@@ -903,24 +903,25 @@ export function InteractiveMapCanvas({
       <svg aria-label="Objets cartographiques" className="pointer-events-none absolute inset-0 size-full overflow-visible">
         <svg className="overflow-visible" height="100%" width="100%" x="50%" y="50%">
           <defs>
+            <RoadThemeDefs />
             <filter colorInterpolationFilters="sRGB" height="200%" id="forest-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#052e16" result="color" />
+              <feFlood floodColor="var(--map-forest-outline, #052e16)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
             <filter colorInterpolationFilters="sRGB" height="200%" id="water-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#0284c7" result="color" />
+              <feFlood floodColor="var(--map-water-outline, #0284c7)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
             <filter colorInterpolationFilters="sRGB" height="200%" id="relief-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#78350f" result="color" />
+              <feFlood floodColor="var(--map-relief-outline, #78350f)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
@@ -938,9 +939,9 @@ export function InteractiveMapCanvas({
             </mask>)}
           </defs>
           <g transform={`scale(${scale}) translate(${-view.x} ${-view.y})`}>
-            <g filter="url(#forest-final-outline)"><BrushAreaLayer areas={visibleForestAreas} erasers={visibleErasers} fill="#166534" infoMode={false} kind="FORESTS" selectedIds={[]} /></g>
-            <g filter="url(#relief-final-outline)"><BrushAreaLayer areas={visibleReliefAreas} erasers={visibleErasers} fill="#a16207" infoMode={false} kind="RELIEF" selectedIds={[]} /></g>
-            <g filter="url(#water-final-outline)"><BrushAreaLayer areas={visibleWaterAreas} erasers={visibleErasers} fill="#7dd3fc" infoMode={false} kind="WATER" selectedIds={[]} /></g>
+            <g filter="url(#forest-final-outline)"><BrushAreaLayer areas={visibleForestAreas} erasers={visibleErasers} fill="var(--map-forest, #166534)" infoMode={false} kind="FORESTS" selectedIds={[]} /></g>
+            <g filter="url(#relief-final-outline)"><BrushAreaLayer areas={visibleReliefAreas} erasers={visibleErasers} fill="var(--map-relief, #a16207)" infoMode={false} kind="RELIEF" selectedIds={[]} /></g>
+            <g filter="url(#water-final-outline)"><BrushAreaLayer areas={visibleWaterAreas} erasers={visibleErasers} fill="var(--map-water, #7dd3fc)" infoMode={false} kind="WATER" selectedIds={[]} /></g>
             <RoadRoundaboutMask id="map-roundabout-clearance" roads={roundaboutMaskRoads} />
             <g mask="url(#map-roundabout-clearance)">
               <RoadSegmentLayer roads={roadSegments} />
@@ -953,9 +954,9 @@ export function InteractiveMapCanvas({
               <circle data-road-snap-offset={visibleRoadSnap.lineOffset} data-road-snap-source={visibleRoadSnap.roadId === "grid" ? "grid" : "road"} data-road-snap-target={visibleRoadSnap.endpoint?.toLowerCase() ?? "axis"} fill="var(--surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={visibleRoadSnap.point.x} cy={visibleRoadSnap.point.y} />
               <path d={`M${visibleRoadSnap.point.x - 8 / scale} ${visibleRoadSnap.point.y}H${visibleRoadSnap.point.x + 8 / scale}M${visibleRoadSnap.point.x} ${visibleRoadSnap.point.y - 8 / scale}V${visibleRoadSnap.point.y + 8 / scale}`} fill="none" stroke="#38bdf8" strokeWidth={1.25 / scale} />
             </g> : null}
-            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#166534" infoMode kind="FORESTS" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#a16207" infoMode kind="RELIEF" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#7dd3fc" infoMode kind="WATER" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-forest, #166534)" infoMode kind="FORESTS" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-relief, #a16207)" infoMode kind="RELIEF" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-water, #7dd3fc)" infoMode kind="WATER" selectedIds={selectedAreaIds} /></g> : null}
             {selectedRoadIds.length ? <g mask="url(#map-roundabout-clearance)"><g data-road-axis-selection="true" filter="url(#selected-final-outline)"><RoadSegmentLayer roads={selectedRoads} roundaboutContext={roadSegments} /></g></g> : null}
           </g>
         </svg>

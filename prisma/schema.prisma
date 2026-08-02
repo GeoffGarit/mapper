@@ -13,7 +13,7 @@ enum ThemePreference {
   DARK
 }
 
-enum MapTheme {
+enum MapThemeMode {
   LIGHT
   DARK
 }
@@ -81,7 +81,8 @@ model MapDocument {
   description      String               @default("")
   visibility       MapVisibility        @default(PRIVATE)
   creatorId        String
-  defaultTheme     MapTheme             @default(LIGHT)
+  defaultThemeId   String               @default("mapper-light")
+  defaultTheme     MapThemeDefinition   @relation("DefaultMapTheme", fields: [defaultThemeId], references: [id])
   creator          User                 @relation("MapCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   invitations      MapInvitation[]
   themePreferences MapThemePreference[]
@@ -95,19 +96,37 @@ model MapDocument {
   updatedAt        DateTime             @updatedAt
 
   @@index([creatorId])
+  @@index([defaultThemeId])
   @@index([visibility, updatedAt])
+}
+
+model MapThemeDefinition {
+  id          String               @id
+  name        String
+  description String               @default("")
+  mode        MapThemeMode
+  manifest    Json
+  builtIn     Boolean              @default(false)
+  defaultMaps MapDocument[]        @relation("DefaultMapTheme")
+  preferences MapThemePreference[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([builtIn, createdAt])
 }
 
 model MapThemePreference {
   mapId     String
   userId    String
-  theme     MapTheme
-  map       MapDocument @relation(fields: [mapId], references: [id], onDelete: Cascade)
-  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  themeId   String
+  theme     MapThemeDefinition @relation(fields: [themeId], references: [id])
+  map       MapDocument        @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
 
   @@id([mapId, userId])
+  @@index([themeId])
   @@index([userId])
 }
 

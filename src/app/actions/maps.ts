@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
-import { isMapTheme, type MapTheme } from "@/lib/map-theme";
+import { findMapTheme } from "@/lib/map-themes";
 import {
   getMapAccess,
   inviteUserToMap,
@@ -30,7 +30,7 @@ const mapSchema = z.object({
 });
 
 const createMapSchema = mapSchema.extend({
-  defaultTheme: z.unknown().refine(isMapTheme).optional(),
+  defaultThemeId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
 });
 
 const invitationSchema = z.object({
@@ -115,7 +115,7 @@ export async function createMapAction(
     name: formData.get("name"),
     description: formData.get("description") ?? "",
     visibility: formData.get("visibility"),
-    defaultTheme: formData.get("defaultTheme") ?? undefined,
+    defaultThemeId: formData.get("defaultThemeId") ?? undefined,
   });
 
   if (!data.success) {
@@ -123,8 +123,11 @@ export async function createMapAction(
   }
 
   const user = await requireUser();
-  const defaultTheme: MapTheme = data.data.defaultTheme
-    ?? (user.theme === "DARK" ? "DARK" : "LIGHT");
+  const requestedThemeId = data.data.defaultThemeId
+    ?? (user.theme === "DARK" ? "mapper-dark" : "mapper-light");
+  const defaultThemeId = await findMapTheme(requestedThemeId)
+    ? requestedThemeId
+    : "mapper-light";
   let map: { id: string };
 
   try {
@@ -134,9 +137,9 @@ export async function createMapAction(
         description: data.data.description,
         visibility: data.data.visibility,
         creatorId: user.id,
-        defaultTheme,
+        defaultThemeId,
         themePreferences: {
-          create: { userId: user.id, theme: defaultTheme },
+          create: { userId: user.id, themeId: defaultThemeId },
         },
       },
       select: { id: true },
@@ -150,9 +153,9 @@ export async function createMapAction(
 
 export async function updateMapThemeAction(
   mapId: string,
-  theme: MapTheme,
+  themeId: string,
 ): Promise<boolean> {
-  if (!isMapTheme(theme)) {
+  if (!await findMapTheme(themeId)) {
     return false;
   }
 
@@ -170,14 +173,14 @@ export async function updateMapThemeAction(
   await database.$transaction(async (transaction) => {
     await transaction.mapThemePreference.upsert({
       where: { mapId_userId: { mapId, userId: user.id } },
-      create: { mapId, userId: user.id, theme },
-      update: { theme },
+      create: { mapId, userId: user.id, themeId },
+      update: { themeId },
     });
 
     if (access.isOwner) {
       await transaction.mapDocument.update({
         where: { id: mapId },
-        data: { defaultTheme: theme },
+        data: { defaultThemeId: themeId },
       });
     }
   });

@@ -2,7 +2,7 @@
 
 set -eu
 
-LOCK_MARKER="node_modules/.mapperjs-package-lock.json"
+LOCK_MARKER="node_modules/.mapper-package-lock.json"
 
 if ! cmp -s package-lock.json "$LOCK_MARKER"; then
   echo "package-lock.json changed; synchronizing container dependencies..."

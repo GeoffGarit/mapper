@@ -126,7 +126,7 @@ export function MapToolSidebar({
             <circle cx="19" cy="5" fill="var(--surface)" r="3.5" /><path d="M19 4.5v2m0-4h.01" strokeLinecap="round" strokeWidth="1.4" />
           </svg>
         </ModeButton>
-        {themeControl}
+        {themeControl ? <div className="contents" data-map-theme-control-slot="true">{themeControl}</div> : null}
       </div>
 
       <div className="mt-2 grid gap-1">

@@ -2,8 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
-const STORAGE_KEY = "mapperjs-map-grid-visible";
-const CHANGE_EVENT = "mapperjs-map-grid-change";
+const STORAGE_KEY = "mapper-map-grid-visible";
+const CHANGE_EVENT = "mapper-map-grid-change";
 
 function getSnapshot() {
   return localStorage.getItem(STORAGE_KEY) !== "false";
@@ -43,8 +43,19 @@ export function MapGridToggle() {
       title={visible ? "Masquer la grille" : "Afficher la grille"}
       type="button"
     >
-      <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path d="M4 4h16v16H4V4Zm0 5.33h16M4 14.67h16M9.33 4v16M14.67 4v16" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+      <svg
+        aria-hidden="true"
+        className="size-4"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          d="M4 4h16v16H4V4Zm0 5.33h16M4 14.67h16M9.33 4v16M14.67 4v16"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.5"
+        />
       </svg>
     </button>
   );

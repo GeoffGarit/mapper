@@ -1,4 +1,4 @@
-# MapperJS
+# Mapper
 
 Socle d’un outil de cartographie fictive sur un canevas virtuellement illimité.
 
