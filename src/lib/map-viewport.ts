@@ -1,5 +1,6 @@
-export type MapView = { x: number; y: number; z: number };
-export type Point = { x: number; y: number };
+export type { MapView, Point } from "@/map-renderer/contracts";
+
+import type { MapView, Point } from "@/map-renderer/contracts";
 
 export const INITIAL_MAP_VIEW: MapView = { x: 0, y: 0, z: 10 };
 export const MIN_ZOOM = 1;

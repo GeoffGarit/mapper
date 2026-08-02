@@ -1,0 +1,67 @@
+export {
+  MapAreaLayer,
+  MapRendererDefs,
+  mapRendererIds,
+  MapRendererLayer,
+} from "@/map-renderer/map-renderer";
+
+export {
+  MAP_RENDERER_CONTRACT_VERSION,
+  createMapRendererScene,
+  type BrushShape,
+  type EraserScope,
+  type EraserStrokeData,
+  type MapAreaData,
+  type MapAreaKind,
+  type MapRendererScene,
+  type MapRendererSceneInput,
+  type MapView,
+  type Point,
+  type RoadAxisDirection,
+  type RoadDrawingMethod,
+  type RoadMedianType,
+  type RoadPresetCategory,
+  type RoadPresetData,
+  type RoadSegmentData,
+} from "@/map-renderer/contracts";
+
+export {
+  mergeRoadContinuations,
+  mergeRoundaboutFragments,
+  roadAxisAtPoint,
+  RoadAxisHighlight,
+  RoadNetworkOverlay,
+  RoadRoundaboutMask,
+  RoadSegmentGraphic,
+  RoadSegmentLayer,
+  RoadThemeDefs,
+} from "@/components/road-segment-layer";
+
+export {
+  centerInteriorRoadSnap,
+  connectedRoadAxisIds,
+  curvePoints,
+  doubleTangentCurvePoints,
+  nearestRoadSnap,
+  roadContainsPoint,
+  roadEndpointTangent,
+  roadEndTangent,
+  roadIntersections,
+  roadPolylineLength,
+  roundaboutPoints,
+  smoothFreehandPoints,
+  splitRoadsAtIntersections,
+  type RoadFragment,
+  type RoadIntersection,
+  type RoadSnapTarget,
+} from "@/lib/road-network";
+
+export {
+  asRoundaboutPreset,
+  defaultRoundaboutInnerRadius,
+  roadPresetWidthMeters,
+  roadSnapOffsets,
+} from "@/lib/road-presets";
+
+export { RoadPresetPreview } from "@/components/road-preset-preview";
+export { mapThemeStyle, type MapTheme } from "@/lib/map-theme";

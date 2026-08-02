@@ -1,25 +1,9 @@
 export const ROAD_PRESET_CATEGORIES = ["PEDESTRIAN", "URBAN", "RURAL"] as const;
-export type RoadPresetCategory = (typeof ROAD_PRESET_CATEGORIES)[number];
-export const ROAD_MEDIAN_TYPES = ["NONE", "GRASS", "PLANTED", "PAVED"] as const;
-export type RoadMedianType = (typeof ROAD_MEDIAN_TYPES)[number];
+export type { RoadMedianType, RoadPresetCategory, RoadPresetData } from "@/map-renderer/contracts";
 
-export type RoadPresetData = {
-  id: string;
-  name: string;
-  category: RoadPresetCategory;
-  lanesForward: number;
-  lanesBackward: number;
-  divided: boolean;
-  medianWidth: number;
-  medianType: RoadMedianType;
-  sidewalkLeft: boolean;
-  sidewalkRight: boolean;
-  cycleTrackLeft: boolean;
-  cycleTrackRight: boolean;
-  motorway: boolean;
-  defaultSpeed: number;
-  isCustom: boolean;
-};
+import type { RoadMedianType, RoadPresetCategory, RoadPresetData } from "@/map-renderer/contracts";
+
+export const ROAD_MEDIAN_TYPES = ["NONE", "GRASS", "PLANTED", "PAVED"] as const;
 
 export type RoadPresetInput = Omit<RoadPresetData, "id" | "isCustom">;
 

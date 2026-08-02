@@ -1,4 +1,4 @@
-import { RoadSegmentGraphic, RoadThemeDefs } from "@/components/road-segment-layer";
+import { RoadSegmentGraphic, RoadThemeDefs } from "@mapper/map-renderer";
 import { mapThemeStyle, type MapTheme } from "@/lib/map-theme";
 import type { RoadPresetData } from "@/lib/road-presets";
 

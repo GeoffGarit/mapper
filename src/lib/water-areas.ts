@@ -1,24 +1,9 @@
 import type { Point } from "@/lib/map-viewport";
+import type { BrushShape, MapAreaData } from "@/map-renderer/contracts";
 
 export const brushShapes = ["ROUND", "SQUARE"] as const;
-export type BrushShape = (typeof brushShapes)[number];
-
-export type WaterAreaData = {
-  id: string;
-  name: string;
-  description: string;
-  brushShape: BrushShape;
-  brushWidth: number;
-  points: Point[];
-};
-
-export type EraserScope = "ALL" | "WATER" | "FORESTS" | "RELIEF";
-export type EraserStrokeData = Omit<WaterAreaData, "name" | "description"> & {
-  scope: EraserScope;
-  waterAreaIds?: string[];
-  forestAreaIds?: string[];
-  reliefAreaIds?: string[];
-};
+export type { BrushShape, EraserScope, EraserStrokeData } from "@/map-renderer/contracts";
+export type WaterAreaData = MapAreaData;
 
 export function isBrushShape(value: unknown): value is BrushShape {
   return brushShapes.includes(value as BrushShape);

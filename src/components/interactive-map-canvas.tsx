@@ -15,7 +15,33 @@ import { setGridVisibility, useGridVisibility } from "@/components/map-grid-togg
 import { MapToolSidebar, type MapToolMode } from "@/components/map-tool-sidebar";
 import { RoadPresetEditor } from "@/components/road-preset-editor";
 import { RoadPresetPreview } from "@/components/road-preset-preview";
-import { mergeRoundaboutFragments, roadAxisAtPoint, RoadNetworkOverlay, RoadRoundaboutMask, RoadSegmentGraphic, RoadSegmentLayer, RoadThemeDefs, type RoadSegmentData } from "@/components/road-segment-layer";
+import {
+  asRoundaboutPreset,
+  centerInteriorRoadSnap,
+  connectedRoadAxisIds,
+  createMapRendererScene,
+  curvePoints,
+  defaultRoundaboutInnerRadius,
+  doubleTangentCurvePoints,
+  mapRendererIds,
+  MapAreaLayer,
+  MapRendererDefs,
+  MapRendererLayer,
+  mergeRoundaboutFragments,
+  nearestRoadSnap,
+  roadAxisAtPoint,
+  roadContainsPoint,
+  roadEndpointTangent,
+  roadIntersections,
+  roadPolylineLength,
+  roadPresetWidthMeters,
+  RoadSegmentGraphic,
+  RoadSegmentLayer,
+  roundaboutPoints,
+  smoothFreehandPoints,
+  type RoadSegmentData,
+  type RoadSnapTarget,
+} from "@mapper/map-renderer";
 import {
   clampZoom,
   distanceBetween,
@@ -30,8 +56,7 @@ import {
   zoomViewAtPoint,
 } from "@/lib/map-viewport";
 import { connectedWaterAreaIds, screenToWorld, splitAreaByEraser, waterAreaContainsPoint, type BrushShape, type EraserScope, type EraserStrokeData, type WaterAreaData } from "@/lib/water-areas";
-import { asRoundaboutPreset, BUILT_IN_ROAD_PRESETS, defaultRoundaboutInnerRadius, ROAD_CATEGORY_LABELS, roadPresetWidthMeters, type RoadPresetCategory, type RoadPresetData } from "@/lib/road-presets";
-import { centerInteriorRoadSnap, connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, type RoadSnapTarget } from "@/lib/road-network";
+import { BUILT_IN_ROAD_PRESETS, ROAD_CATEGORY_LABELS, type RoadPresetCategory, type RoadPresetData } from "@/lib/road-presets";
 
 type PinchGesture = {
   distance: number;
@@ -47,6 +72,8 @@ const STRAIGHT_CURVE_SNAP_ANGLE = 8 * Math.PI / 180;
 const ROAD_SNAP_SCREEN_RADIUS = 16;
 const ROAD_GRID_SNAP_SCREEN_RADIUS = 10;
 const ROAD_GRID_SIZE = 32;
+const MAP_RENDERER_ID = "editor-map";
+const MAP_RENDERER_IDS = mapRendererIds(MAP_RENDERER_ID);
 const ROAD_DRAWING_SHORTCUTS: Record<string, RoadDrawingMethod> = { d: "STRAIGHT", c: "CURVE", a: "STRAIGHT_CURVE", m: "FREEHAND", o: "ROUNDABOUT" };
 const ROAD_SNAP_SHORTCUTS: Record<string, RoadSnapMode> = { x: "NONE", g: "GRID", r: "ROADS" };
 
@@ -105,27 +132,6 @@ function eraserTargetIds(stroke: EraserStrokeData, kind: AreaKind) {
   if (kind === "WATER") return stroke.waterAreaIds ?? [];
   if (kind === "FORESTS") return stroke.forestAreaIds ?? [];
   return stroke.reliefAreaIds ?? [];
-}
-
-function BrushAreaLayer({ areas, erasers, fill, infoMode, kind, selectedIds }: { areas: WaterAreaData[]; erasers: EraserStrokeData[]; fill: string; infoMode: boolean; kind: AreaKind; selectedIds: string[] }) {
-  return areas.map((area) => {
-    let renderedArea: ReactNode = <g data-selected={infoMode && selectedIds.includes(area.id)}>
-      {area.points.length === 1 ? area.brushShape === "ROUND"
-      ? <circle cx={area.points[0].x} cy={area.points[0].y} fill={fill} r={area.brushWidth / 2} />
-      : <rect fill={fill} height={area.brushWidth} width={area.brushWidth} x={area.points[0].x - area.brushWidth / 2} y={area.points[0].y - area.brushWidth / 2} />
-      : <polyline fill="none" points={area.points.map((point) => `${point.x},${point.y}`).join(" ")} stroke={fill} strokeLinecap={area.brushShape === "ROUND" ? "round" : "square"} strokeLinejoin="round" strokeWidth={area.brushWidth} />}
-    </g>;
-    const applicableErasers = erasers.filter((stroke) => eraserTargetIds(stroke, kind).includes(area.id));
-    for (const stroke of applicableErasers) renderedArea = <g mask={`url(#eraser-mask-${stroke.id})`}>{renderedArea}</g>;
-    return <g data-area-id={area.id} key={area.id}>{renderedArea}</g>;
-  });
-}
-
-function EraserMaskStrokes({ strokes }: { strokes: EraserStrokeData[] }) {
-  return strokes.map((stroke) => stroke.points.length === 1 ? stroke.brushShape === "ROUND"
-    ? <circle cx={stroke.points[0].x} cy={stroke.points[0].y} fill="black" key={stroke.id} r={stroke.brushWidth / 2} />
-    : <rect fill="black" height={stroke.brushWidth} key={stroke.id} width={stroke.brushWidth} x={stroke.points[0].x - stroke.brushWidth / 2} y={stroke.points[0].y - stroke.brushWidth / 2} />
-    : <polyline fill="none" key={stroke.id} points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")} stroke="black" strokeLinecap={stroke.brushShape === "ROUND" ? "round" : "square"} strokeLinejoin="round" strokeWidth={stroke.brushWidth} />);
 }
 
 export function InteractiveMapCanvas({
@@ -789,6 +795,13 @@ export function InteractiveMapCanvas({
     ...reliefAreas,
     ...(toolMode === "RELIEF" && !toolErasers.RELIEF && activeStroke.length ? [{ id: "active-relief", name: "", description: "", brushShape, brushWidth, points: activeStroke }] : []),
   ];
+  const rendererScene = createMapRendererScene({
+    eraserStrokes: visibleErasers,
+    forestAreas: visibleForestAreas,
+    reliefAreas: visibleReliefAreas,
+    roadSegments,
+    waterAreas: visibleWaterAreas,
+  });
 
   function changeToolMode(mode: MapToolMode) {
     if (mode !== "ROAD") clearRoadDraft();
@@ -903,28 +916,7 @@ export function InteractiveMapCanvas({
       <svg aria-label="Objets cartographiques" className="pointer-events-none absolute inset-0 size-full overflow-visible">
         <svg className="overflow-visible" height="100%" width="100%" x="50%" y="50%">
           <defs>
-            <RoadThemeDefs />
-            <filter colorInterpolationFilters="sRGB" height="200%" id="forest-final-outline" width="200%" x="-50%" y="-50%">
-              <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
-              <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="var(--map-forest-outline, #052e16)" result="color" />
-              <feComposite in="color" in2="ring" operator="in" result="outline" />
-              <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
-            </filter>
-            <filter colorInterpolationFilters="sRGB" height="200%" id="water-final-outline" width="200%" x="-50%" y="-50%">
-              <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
-              <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="var(--map-water-outline, #0284c7)" result="color" />
-              <feComposite in="color" in2="ring" operator="in" result="outline" />
-              <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
-            </filter>
-            <filter colorInterpolationFilters="sRGB" height="200%" id="relief-final-outline" width="200%" x="-50%" y="-50%">
-              <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
-              <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="var(--map-relief-outline, #78350f)" result="color" />
-              <feComposite in="color" in2="ring" operator="in" result="outline" />
-              <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
-            </filter>
+            <MapRendererDefs rendererId={MAP_RENDERER_ID} roundaboutContext={roundaboutMaskRoads} scale={scale} scene={rendererScene} />
             <filter colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse" height="20000000" id="selected-final-outline" width="20000000" x="-10000000" y="-10000000">
               <feMorphology in="SourceAlpha" operator="dilate" radius={3 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
@@ -933,19 +925,10 @@ export function InteractiveMapCanvas({
               <feGaussianBlur in="violetOutline" result="violetGlow" stdDeviation={2 / scale} />
               <feMerge><feMergeNode in="violetGlow" /><feMergeNode in="violetOutline" /></feMerge>
             </filter>
-            {visibleErasers.map((stroke) => <mask height="20000000" id={`eraser-mask-${stroke.id}`} key={stroke.id} maskUnits="userSpaceOnUse" width="20000000" x="-10000000" y="-10000000">
-              <rect fill="white" height="20000000" width="20000000" x="-10000000" y="-10000000" />
-              <EraserMaskStrokes strokes={[stroke]} />
-            </mask>)}
           </defs>
           <g transform={`scale(${scale}) translate(${-view.x} ${-view.y})`}>
-            <g filter="url(#forest-final-outline)"><BrushAreaLayer areas={visibleForestAreas} erasers={visibleErasers} fill="var(--map-forest, #166534)" infoMode={false} kind="FORESTS" selectedIds={[]} /></g>
-            <g filter="url(#relief-final-outline)"><BrushAreaLayer areas={visibleReliefAreas} erasers={visibleErasers} fill="var(--map-relief, #a16207)" infoMode={false} kind="RELIEF" selectedIds={[]} /></g>
-            <g filter="url(#water-final-outline)"><BrushAreaLayer areas={visibleWaterAreas} erasers={visibleErasers} fill="var(--map-water, #7dd3fc)" infoMode={false} kind="WATER" selectedIds={[]} /></g>
-            <RoadRoundaboutMask id="map-roundabout-clearance" roads={roundaboutMaskRoads} />
-            <g mask="url(#map-roundabout-clearance)">
-              <RoadSegmentLayer roads={roadSegments} />
-              <RoadNetworkOverlay intersections={intersections} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} roads={networkRoads} />
+            <MapRendererLayer pedestrianDebug={pedestrianDebug} rendererId={MAP_RENDERER_ID} roadDebug={roadDebug} scene={rendererScene} />
+            <g mask={`url(#${MAP_RENDERER_IDS.roadMask})`}>
               {activeRoadGeometry.length >= 2 && roadDrawingMethod !== "ROUNDABOUT" ? <RoadSegmentGraphic preview road={{ id: "active-road", name: "Axe routier", description: "", preset: selectedRoadPreset, speed: Number(roadSpeed) || selectedRoadPreset.defaultSpeed, method: activeRoadMethod, points: activeRoadGeometry }} /> : null}
               {roundaboutPreviewRoad ? <RoadSegmentGraphic preview road={roundaboutPreviewRoad} /> : null}
             </g>
@@ -954,10 +937,10 @@ export function InteractiveMapCanvas({
               <circle data-road-snap-offset={visibleRoadSnap.lineOffset} data-road-snap-source={visibleRoadSnap.roadId === "grid" ? "grid" : "road"} data-road-snap-target={visibleRoadSnap.endpoint?.toLowerCase() ?? "axis"} fill="var(--surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={visibleRoadSnap.point.x} cy={visibleRoadSnap.point.y} />
               <path d={`M${visibleRoadSnap.point.x - 8 / scale} ${visibleRoadSnap.point.y}H${visibleRoadSnap.point.x + 8 / scale}M${visibleRoadSnap.point.x} ${visibleRoadSnap.point.y - 8 / scale}V${visibleRoadSnap.point.y + 8 / scale}`} fill="none" stroke="#38bdf8" strokeWidth={1.25 / scale} />
             </g> : null}
-            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-forest, #166534)" infoMode kind="FORESTS" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-relief, #a16207)" infoMode kind="RELIEF" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-water, #7dd3fc)" infoMode kind="WATER" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedRoadIds.length ? <g mask="url(#map-roundabout-clearance)"><g data-road-axis-selection="true" filter="url(#selected-final-outline)"><RoadSegmentLayer roads={selectedRoads} roundaboutContext={roadSegments} /></g></g> : null}
+            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-forest, #166534)" infoMode kind="FORESTS" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-relief, #a16207)" infoMode kind="RELIEF" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-water, #7dd3fc)" infoMode kind="WATER" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
+            {selectedRoadIds.length ? <g mask={`url(#${MAP_RENDERER_IDS.roadMask})`}><g data-road-axis-selection="true" filter="url(#selected-final-outline)"><RoadSegmentLayer roads={selectedRoads} roundaboutContext={roadSegments} /></g></g> : null}
           </g>
         </svg>
       </svg>
