@@ -108,3 +108,14 @@ le mode clair ou sombre. Le choix est conservé localement pour les visiteurs et
 enregistré dans le compte pour les utilisateurs connectés.
 
 Les versions exactes des dépendances sont verrouillées dans `package-lock.json`.
+
+## Frontière du moteur de rendu
+
+Le rendu cartographique est consommé via l’import logique
+`@mapper/map-renderer`. Il reste implémenté localement, mais son contrat de scène
+JSON est versionné et ne dépend ni de Next.js, ni de Prisma, ni des actions de
+l’éditeur. Cette frontière prépare son extraction ultérieure dans un package npm
+réutilisable par d’autres applications.
+
+L’architecture et la procédure d’extraction sont décrites dans
+[`docs/map-renderer-architecture.md`](docs/map-renderer-architecture.md).

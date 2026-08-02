@@ -350,7 +350,7 @@ describe("InteractiveMapCanvas", () => {
     );
     render(<InteractiveMapCanvas label="Carte">Contenu</InteractiveMapCanvas>);
     const waterOutline = document.querySelector(
-      "#water-final-outline feMorphology",
+      "#editor-map-water-final-outline feMorphology",
     )!;
     const selectedOutline = document.querySelector(
       "#selected-final-outline feMorphology",
@@ -1986,7 +1986,7 @@ describe("InteractiveMapCanvas", () => {
       canvas.querySelector('[data-roundabout-clearance="active-roundabout"]'),
     ).toBeTruthy();
     expect(
-      canvas.querySelector('g[mask="url(#map-roundabout-clearance)"]'),
+      canvas.querySelector('g[mask="url(#editor-map-roundabout-clearance)"]'),
     ).toBeTruthy();
 
     actions.createRoadSegment.mockClear();
@@ -3519,12 +3519,12 @@ describe("InteractiveMapCanvas", () => {
       clientX: 200,
       clientY: 100,
     });
-    expect(document.getElementById("eraser-mask-active-eraser")).toBeTruthy();
+    expect(document.getElementById("editor-map-eraser-mask-active-eraser")).toBeTruthy();
     expect(
       document
         .querySelector('[data-area-id="water"] [mask]')
         ?.getAttribute("mask"),
-    ).toBe("url(#eraser-mask-active-eraser)");
+    ).toBe("url(#editor-map-eraser-mask-active-eraser)");
     fireEvent.pointerMove(canvas, {
       pointerId: 23,
       clientX: 220,
@@ -3532,11 +3532,11 @@ describe("InteractiveMapCanvas", () => {
     });
     expect(
       document
-        .getElementById("eraser-mask-active-eraser")
+        .getElementById("editor-map-eraser-mask-active-eraser")
         ?.querySelector("polyline"),
     ).toBeTruthy();
     fireEvent.pointerUp(canvas, { pointerId: 23 });
-    expect(document.getElementById("eraser-mask-active-eraser")).toBeTruthy();
+    expect(document.getElementById("editor-map-eraser-mask-active-eraser")).toBeTruthy();
     await act(async () => {
       finishErasing({
         id: "persisted-eraser",
@@ -3554,9 +3554,9 @@ describe("InteractiveMapCanvas", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(document.getElementById("eraser-mask-active-eraser")).toBeNull();
+    expect(document.getElementById("editor-map-eraser-mask-active-eraser")).toBeNull();
     expect(
-      document.getElementById("eraser-mask-persisted-eraser"),
+      document.getElementById("editor-map-eraser-mask-persisted-eraser"),
     ).toBeTruthy();
   });
 
@@ -3651,7 +3651,7 @@ describe("InteractiveMapCanvas", () => {
       [...document.querySelectorAll('[data-area-id="river-0"] [mask]')].map(
         (node) => node.getAttribute("mask"),
       ),
-    ).toContain("url(#eraser-mask-old-river)");
+    ).toContain("url(#editor-map-eraser-mask-old-river)");
   });
 
   it("keeps the local object if persistent splitting is rejected", async () => {

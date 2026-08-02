@@ -15,6 +15,7 @@
     "incremental": true,
     "plugins": [{ "name": "next" }],
     "paths": {
+      "@mapper/map-renderer": ["./src/map-renderer/index.ts"],
       "@/*": ["./src/*"]
     }
   },

@@ -2,20 +2,9 @@ import { distanceBetween, type Point } from "@/lib/map-viewport";
 import { nearestRoadSnap, roadPolylineLength } from "@/lib/road-network";
 import type { RoadIntersection } from "@/lib/road-network";
 import { roadPresetWidthMeters, type RoadPresetData } from "@/lib/road-presets";
+import type { RoadAxisDirection, RoadSegmentData } from "@/map-renderer/contracts";
 
-export type RoadDrawingMethod = "STRAIGHT" | "CURVE" | "MIXED";
-export type RoadAxisDirection = "BACKWARD" | "FORWARD";
-
-export type RoadSegmentData = {
-  id: string;
-  name: string;
-  description: string;
-  preset: RoadPresetData;
-  speed: number;
-  method: RoadDrawingMethod;
-  points: Point[];
-  sourceIds?: string[];
-};
+export type { RoadAxisDirection, RoadDrawingMethod, RoadSegmentData } from "@/map-renderer/contracts";
 
 const MOTORWAY_SURFACE = "var(--map-road-motorway-surface, var(--map-road-surface, #374151))";
 const URBAN_ROAD_SURFACE = "var(--map-road-urban-surface-paint, var(--map-road-surface, #374151))";

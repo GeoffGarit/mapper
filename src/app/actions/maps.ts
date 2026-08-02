@@ -16,8 +16,8 @@ import {
 import { isBrushShape, type BrushShape, type EraserScope } from "@/lib/water-areas";
 import { ROAD_MEDIAN_TYPES, ROAD_PRESET_CATEGORIES, type RoadPresetData } from "@/lib/road-presets";
 import { splitRoadsAtIntersections } from "@/lib/road-network";
-import type { RoadSegmentData } from "@/components/road-segment-layer";
 import type { Point } from "@/lib/map-viewport";
+import type { RoadSegmentData } from "@/map-renderer/contracts";
 
 export type MapFormState = { error: string | null };
 export type EditMapFormState = { error: string | null; success: string | null };

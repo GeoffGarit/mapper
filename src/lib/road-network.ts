@@ -1,6 +1,6 @@
 import { distanceBetween, type Point } from "@/lib/map-viewport";
-import type { RoadSegmentData } from "@/components/road-segment-layer";
 import { roadSnapOffsets } from "@/lib/road-presets";
+import type { RoadSegmentData } from "@/map-renderer/contracts";
 
 export type RoadIntersection = { point: Point; roadIds: string[]; crosswalk: boolean; degree: number };
 export type RoadFragment = { source: RoadSegmentData; points: Point[] };
