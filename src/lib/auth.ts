@@ -126,7 +126,15 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     where: { tokenHash: hashToken(token) },
     select: {
       expiresAt: true,
-      user: { select: { id: true, email: true, username: true, admin: true, theme: true } },
+      user: {
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          admin: true,
+          theme: true,
+        },
+      },
     },
   });
 

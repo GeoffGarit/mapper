@@ -20,19 +20,26 @@ export default async function Home() {
       <section className="relative grid w-full max-w-5xl overflow-hidden rounded-3xl border bg-surface/95 shadow-2xl shadow-black/10 backdrop-blur sm:rounded-[2rem] md:grid-cols-[1.05fr_.95fr] dark:shadow-black/40">
         <div className="relative overflow-hidden border-b border-white/10 bg-[linear-gradient(145deg,#2e1065,#14032d_55%,#050109)] px-6 py-8 text-white md:hidden">
           <div className="absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:32px_32px]" />
-          <p className="relative text-[0.65rem] font-semibold tracking-[0.25em] text-white/60">MAPPER / 00°00′</p>
-          <h1 className="relative mt-4 max-w-sm font-display text-4xl leading-none tracking-[-0.05em]">Dessinez des mondes sans limites</h1>
+          <p className="relative text-[0.65rem] font-semibold tracking-[0.25em] text-white/60">
+            MAPPER / 00°00′
+          </p>
+          <h1 className="relative mt-4 max-w-sm font-display text-4xl leading-none tracking-[-0.05em]">
+            Dessinez des mondes sans limites
+          </h1>
         </div>
         <div className="relative hidden min-h-[680px] flex-col justify-between overflow-hidden border-r border-white/10 bg-[linear-gradient(145deg,#2e1065,#14032d_55%,#050109)] p-12 text-white md:flex">
           <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:48px_48px]" />
           <div className="relative">
-            <p className="font-sans text-xs font-semibold tracking-[0.3em] text-white/60">MAPPER / 00°00′</p>
+            <p className="font-sans text-xs font-semibold tracking-[0.3em] text-white/60">
+              MAPPER / 00°00′
+            </p>
             <h1 className="mt-10 max-w-md font-display text-6xl leading-[0.94] tracking-[-0.05em]">
               Dessinez des mondes sans limites
             </h1>
           </div>
           <p className="relative max-w-sm text-sm leading-7 text-white/70">
-            Votre atelier cartographique personnel. Les premiers outils de création arriveront bientôt.
+            Votre atelier cartographique personnel. Les premiers outils de
+            création arriveront bientôt.
           </p>
         </div>
 

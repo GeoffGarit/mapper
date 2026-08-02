@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type FormEvent } from "react";
 import { useFormStatus } from "react-dom";
 
 import { createMapAction, type MapFormState } from "@/app/actions/maps";
@@ -19,8 +19,14 @@ function CreateButton() {
 export function CreateMapForm() {
   const [state, action] = useActionState(createMapAction, initialState);
 
+  function captureDefaultTheme(event: FormEvent<HTMLFormElement>) {
+    const input = event.currentTarget.elements.namedItem("defaultThemeId") as HTMLInputElement;
+    input.value = document.documentElement.dataset.theme === "dark" ? "mapper-dark" : "mapper-light";
+  }
+
   return (
-    <form action={action} className="grid gap-5 rounded-3xl border bg-canvas/50 p-5 sm:p-6" id="map-form">
+    <form action={action} className="grid gap-5 rounded-3xl border bg-canvas/50 p-5 sm:p-6" id="map-form" onSubmit={captureDefaultTheme}>
+      <input defaultValue="mapper-light" name="defaultThemeId" type="hidden" />
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Nouvelle carte</p>
         <h2 className="mt-2 font-display text-2xl tracking-[-0.03em]">Commencer un nouveau monde</h2>

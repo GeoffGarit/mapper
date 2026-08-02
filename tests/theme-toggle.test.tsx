@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateThemeAction = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
@@ -12,7 +18,10 @@ describe("ThemeToggle", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.dataset.theme = "light";
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
   });
 
   afterEach(cleanup);

@@ -4,9 +4,13 @@ import { notFound } from "next/navigation";
 import { InviteMapForm } from "@/components/invite-map-form";
 import { InteractiveMapCanvas } from "@/components/interactive-map-canvas";
 import { MapGridToggle } from "@/components/map-grid-toggle";
+import { MapThemeToggle } from "@/components/map-theme-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getCurrentUser } from "@/lib/auth";
+import { listDefaultRoadPresets } from "@/lib/default-road-presets";
 import { getMapAccess } from "@/lib/maps";
+import { BUILT_IN_MAP_THEMES, mapThemeStyle } from "@/lib/map-theme";
+import { listMapThemes } from "@/lib/map-themes";
 import type { Point } from "@/lib/map-viewport";
 import type { RoadPresetData } from "@/lib/road-presets";
 
@@ -20,9 +24,22 @@ export default async function MapPage({ params }: { params: Promise<{ mapId: str
   }
 
   const { map, canEdit, isOwner } = access;
+  const [defaultRoadPresets, mapThemes] = await Promise.all([
+    listDefaultRoadPresets(),
+    listMapThemes(),
+  ]);
+  const mapThemeId = access.mapThemeId ?? map.defaultThemeId ?? "mapper-light";
+  const mapTheme = mapThemes.find((theme) => theme.id === mapThemeId)
+    ?? BUILT_IN_MAP_THEMES[0];
 
   return (
-    <main className="flex h-screen min-h-0 flex-col overflow-hidden bg-canvas">
+    <main
+      className="map-theme-scope flex h-screen min-h-0 flex-col overflow-hidden bg-canvas text-ink"
+      data-map-theme={mapTheme.id}
+      data-map-theme-mode={mapTheme.mode}
+      id={`map-theme-${map.id}`}
+      style={mapThemeStyle(mapTheme)}
+    >
       <header className="map-header relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-surface/95 px-4 py-3 shadow-lg shadow-black/5 backdrop-blur-xl sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-5">
           <Link
@@ -69,19 +86,31 @@ export default async function MapPage({ params }: { params: Promise<{ mapId: str
         </div>
       </header>
 
-      <InteractiveMapCanvas
-        canEdit={canEdit}
-        initialForestAreas={(map.forestAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
-        initialReliefAreas={(map.reliefAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
-        initialEraserStrokes={(map.eraserStrokes ?? []).map((stroke) => ({ ...stroke, points: stroke.points as unknown as Point[] }))}
-        initialWaterAreas={(map.waterAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
-        initialRoadPresets={(map.roadPresets ?? []).map((preset) => ({ ...preset, isCustom: true }))}
-        initialRoadSegments={(map.roadSegments ?? []).map((road) => ({ ...road, preset: road.preset as unknown as RoadPresetData, points: road.points as unknown as Point[] }))}
-        label={`Canevas de la carte ${map.name}`}
-        mapId={map.id}
-      >
-        <div aria-hidden="true" />
-      </InteractiveMapCanvas>
+      <div className="flex min-h-0 flex-1">
+        <InteractiveMapCanvas
+          canEdit={canEdit}
+          initialDefaultRoadPresets={defaultRoadPresets}
+          initialForestAreas={(map.forestAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
+          initialReliefAreas={(map.reliefAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
+          initialEraserStrokes={(map.eraserStrokes ?? []).map((stroke) => ({ ...stroke, points: stroke.points as unknown as Point[] }))}
+          initialWaterAreas={(map.waterAreas ?? []).map((area) => ({ ...area, points: area.points as unknown as Point[] }))}
+          initialRoadPresets={(map.roadPresets ?? []).map(({ preset }) => ({ ...preset, isCustom: true }))}
+          initialRoadSegments={(map.roadSegments ?? []).map((road) => ({ ...road, preset: road.preset as unknown as RoadPresetData, points: road.points as unknown as Point[] }))}
+          label={`Canevas de la carte ${map.name}`}
+          mapId={map.id}
+          mapThemeControl={(
+            <MapThemeToggle
+              canPersist={canEdit && Boolean(user)}
+              initialTheme={mapTheme}
+              key="map-theme-toggle"
+              mapId={map.id}
+              themes={mapThemes}
+            />
+          )}
+        >
+          <div aria-hidden="true" />
+        </InteractiveMapCanvas>
+      </div>
     </main>
   );
 }

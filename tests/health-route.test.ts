@@ -17,9 +17,9 @@ describe("GET /api/health", () => {
   });
 
   it("reports the connected PostgreSQL database", async () => {
-    const queryRaw = vi.fn().mockResolvedValue([
-      { database: "mapper", postgresVersion: "18.4" },
-    ]);
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue([{ database: "mapper", postgresVersion: "18.4" }]);
     getDatabase.mockReturnValue({ $queryRaw: queryRaw });
 
     const response = await GET();
@@ -37,7 +37,9 @@ describe("GET /api/health", () => {
 
   it("returns a service error when PostgreSQL is unavailable", async () => {
     const error = new Error("connection refused");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     getDatabase.mockImplementation(() => {
       throw error;
     });

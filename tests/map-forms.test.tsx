@@ -27,15 +27,18 @@ describe("map forms", () => {
     mocks.state.error = null;
     mocks.state.success = null;
     mocks.pending = false;
+    delete document.documentElement.dataset.theme;
     vi.stubGlobal("confirm", vi.fn(() => true));
   });
   afterEach(cleanup);
 
   it("renders private creation defaults", () => {
-    render(<CreateMapForm />);
+    const { container } = render(<CreateMapForm />);
     expect(screen.getByLabelText("Nom")).toBeTruthy();
     expect((screen.getByLabelText("Confidentialité") as HTMLSelectElement).value).toBe("PRIVATE");
     expect(screen.getByRole("button", { name: "Créer la carte" })).toBeTruthy();
+    fireEvent.submit(container.querySelector("form")!);
+    expect((container.querySelector('input[name="defaultThemeId"]') as HTMLInputElement).value).toBe("mapper-light");
   });
 
   it("renders creation errors and pending state", () => {
@@ -44,6 +47,14 @@ describe("map forms", () => {
     render(<CreateMapForm />);
     expect(screen.getByRole("alert").textContent).toBe("Erreur");
     expect((screen.getByRole("button", { name: "Création…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("captures the resolved interface theme for a new map", () => {
+    document.documentElement.dataset.theme = "dark";
+    const { container } = render(<CreateMapForm />);
+    const creationForm = container.querySelector("form")!;
+    fireEvent.submit(creationForm);
+    expect((container.querySelector('input[name="defaultThemeId"]') as HTMLInputElement).value).toBe("mapper-dark");
   });
 
   it("renders invitation roles", () => {

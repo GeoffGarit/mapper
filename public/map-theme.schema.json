@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mapper.local/map-theme.schema.json",
+  "title": "Mapper Map Theme SDK manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "description", "mode", "canvas", "roads"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "minLength": 3, "maxLength": 64 },
+    "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+    "description": { "type": "string", "maxLength": 300 },
+    "mode": { "enum": ["LIGHT", "DARK"] },
+    "author": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "license": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "canvas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canvas", "surface", "ink", "muted", "line", "accent", "accentStrong", "grid"],
+      "properties": {
+        "canvas": { "$ref": "#/$defs/color" },
+        "surface": { "$ref": "#/$defs/color" },
+        "ink": { "$ref": "#/$defs/color" },
+        "muted": { "$ref": "#/$defs/color" },
+        "line": { "$ref": "#/$defs/color" },
+        "accent": { "$ref": "#/$defs/color" },
+        "accentStrong": { "$ref": "#/$defs/color" },
+        "grid": { "$ref": "#/$defs/color" }
+      }
+    },
+    "topography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["forest", "forestOutline", "water", "waterOutline", "relief", "reliefOutline"],
+      "properties": {
+        "forest": { "$ref": "#/$defs/color" },
+        "forestOutline": { "$ref": "#/$defs/color" },
+        "water": { "$ref": "#/$defs/color" },
+        "waterOutline": { "$ref": "#/$defs/color" },
+        "relief": { "$ref": "#/$defs/color" },
+        "reliefOutline": { "$ref": "#/$defs/color" }
+      }
+    },
+    "roads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface", "pedestrianSurface", "sidewalk", "cycleTrack", "laneMarking", "centerLine", "directionArrow", "outline", "medianGrass", "medianPlanted", "medianPaved", "barrierOuter", "barrierInner", "barrierStripe", "laneDash", "centerDash"],
+      "properties": {
+        "surface": { "$ref": "#/$defs/color" },
+        "motorwaySurface": { "$ref": "#/$defs/color" },
+        "motorwayLaneMarking": { "$ref": "#/$defs/color" },
+        "motorwayCenterLine": { "$ref": "#/$defs/color" },
+        "motorwayDirectionArrow": { "$ref": "#/$defs/color" },
+        "motorwayOutline": { "$ref": "#/$defs/color" },
+        "surfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "urbanSurfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "ruralSurfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "pedestrianSurfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "sidewalkSurfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "cycleTrackSurfaceEffect": { "enum": ["NONE", "ASPHALT", "PAVED", "GRAVEL"] },
+        "pavingJoint": { "$ref": "#/$defs/color" },
+        "pedestrianSurface": { "$ref": "#/$defs/color" },
+        "sidewalk": { "$ref": "#/$defs/color" },
+        "cycleTrack": { "$ref": "#/$defs/color" },
+        "laneMarking": { "$ref": "#/$defs/color" },
+        "centerLine": { "$ref": "#/$defs/color" },
+        "directionArrow": { "$ref": "#/$defs/color" },
+        "outline": { "$ref": "#/$defs/color" },
+        "outlineWidth": { "type": "number", "minimum": 0, "maximum": 3 },
+        "medianGrass": { "$ref": "#/$defs/color" },
+        "medianPlanted": { "$ref": "#/$defs/color" },
+        "medianPaved": { "$ref": "#/$defs/color" },
+        "barrierOuter": { "$ref": "#/$defs/color" },
+        "barrierInner": { "$ref": "#/$defs/color" },
+        "barrierStripe": { "$ref": "#/$defs/color" },
+        "showLaneMarkings": { "type": "boolean" },
+        "showCenterLine": { "type": "boolean" },
+        "showMedians": { "type": "boolean" },
+        "showBarriers": { "type": "boolean" },
+        "showCrosswalks": { "type": "boolean" },
+        "showDividedDirectionArrows": { "type": "boolean" },
+        "laneDash": { "$ref": "#/$defs/dash" },
+        "centerDash": { "$ref": "#/$defs/dash" }
+      }
+    }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$" },
+    "dash": { "type": "string", "pattern": "^\\d+(\\.\\d+)? \\d+(\\.\\d+)?$" }
+  }
+}

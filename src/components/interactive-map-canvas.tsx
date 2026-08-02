@@ -15,7 +15,7 @@ import { setGridVisibility, useGridVisibility } from "@/components/map-grid-togg
 import { MapToolSidebar, type MapToolMode } from "@/components/map-tool-sidebar";
 import { RoadPresetEditor } from "@/components/road-preset-editor";
 import { RoadPresetPreview } from "@/components/road-preset-preview";
-import { mergeRoundaboutFragments, roadAxisAtPoint, RoadNetworkOverlay, RoadRoundaboutMask, RoadSegmentGraphic, RoadSegmentLayer, type RoadSegmentData } from "@/components/road-segment-layer";
+import { mergeRoundaboutFragments, roadAxisAtPoint, RoadNetworkOverlay, RoadRoundaboutMask, RoadSegmentGraphic, RoadSegmentLayer, RoadThemeDefs, type RoadSegmentData } from "@/components/road-segment-layer";
 import {
   clampZoom,
   distanceBetween,
@@ -31,7 +31,7 @@ import {
 } from "@/lib/map-viewport";
 import { connectedWaterAreaIds, screenToWorld, splitAreaByEraser, waterAreaContainsPoint, type BrushShape, type EraserScope, type EraserStrokeData, type WaterAreaData } from "@/lib/water-areas";
 import { asRoundaboutPreset, BUILT_IN_ROAD_PRESETS, defaultRoundaboutInnerRadius, ROAD_CATEGORY_LABELS, roadPresetWidthMeters, type RoadPresetCategory, type RoadPresetData } from "@/lib/road-presets";
-import { connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, type RoadSnapTarget } from "@/lib/road-network";
+import { centerInteriorRoadSnap, connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, type RoadSnapTarget } from "@/lib/road-network";
 
 type PinchGesture = {
   distance: number;
@@ -74,6 +74,33 @@ function RoadCategoryIcon({ category }: { category: RoadPresetCategory | "CUSTOM
   return <svg aria-hidden="true" className="size-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2m4 0h10M9 4v6m0 4v6m8-9v6" strokeLinecap="round" strokeWidth="1.8" /><circle cx="17" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>;
 }
 
+function RoadAxisPresetSelect({ disabled, initialPresetId, onChange, presets }: { disabled: boolean; initialPresetId: string; onChange: () => void; presets: RoadPresetData[] }) {
+  const [selectedPresetId, setSelectedPresetId] = useState(initialPresetId);
+  const selectedPreset = presets.find((preset) => preset.id === selectedPresetId)!;
+
+  return <label className="grid gap-1 rounded-lg border bg-canvas px-2 py-1.5">
+    <span className="font-bold text-muted">Type de voirie</span>
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border bg-surface" title={`Aperçu de ${selectedPreset.name}`}>
+        <RoadPresetPreview className="h-8 w-6" preset={selectedPreset} />
+      </span>
+      <select
+        aria-label="Type de voirie de l’axe"
+        className="road-axis-preset-select h-9 min-w-0 flex-1 rounded-md border bg-surface px-2 text-ink outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-70"
+        disabled={disabled}
+        name="presetId"
+        onChange={(event) => {
+          setSelectedPresetId(event.target.value);
+          onChange();
+        }}
+        value={selectedPresetId}
+      >
+        {presets.map((preset) => <option className="bg-surface text-ink" key={preset.id} value={preset.id}>{preset.isCustom ? "Personnalisée" : ROAD_CATEGORY_LABELS[preset.category]} · {preset.name}</option>)}
+      </select>
+    </span>
+  </label>;
+}
+
 function eraserTargetIds(stroke: EraserStrokeData, kind: AreaKind) {
   if (kind === "WATER") return stroke.waterAreaIds ?? [];
   if (kind === "FORESTS") return stroke.forestAreaIds ?? [];
@@ -108,9 +135,11 @@ export function InteractiveMapCanvas({
   initialForestAreas = [],
   initialEraserStrokes = [],
   initialReliefAreas = [],
+  initialDefaultRoadPresets = BUILT_IN_ROAD_PRESETS,
   initialRoadPresets = [],
   initialRoadSegments = [],
   label,
+  mapThemeControl,
   mapId = "",
 }: {
   canEdit?: boolean;
@@ -119,9 +148,11 @@ export function InteractiveMapCanvas({
   initialForestAreas?: WaterAreaData[];
   initialEraserStrokes?: EraserStrokeData[];
   initialReliefAreas?: WaterAreaData[];
+  initialDefaultRoadPresets?: RoadPresetData[];
   initialRoadPresets?: RoadPresetData[];
   initialRoadSegments?: RoadSegmentData[];
   label: string;
+  mapThemeControl?: ReactNode;
   mapId?: string;
 }) {
   const gridVisible = useGridVisibility();
@@ -150,8 +181,9 @@ export function InteractiveMapCanvas({
   const [selectedAreaKind, setSelectedAreaKind] = useState<AreaKind | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [toolErasers, setToolErasers] = useState<Record<AreaKind, boolean>>({ WATER: false, FORESTS: false, RELIEF: false });
-  const [roadPresetId, setRoadPresetId] = useState("urban-one-way-1");
-  const [roadPresetSection, setRoadPresetSection] = useState<RoadPresetCategory | "CUSTOM">("URBAN");
+  const initialRoadPreset = initialDefaultRoadPresets.find((preset) => preset.category === "URBAN") ?? initialDefaultRoadPresets[0]!;
+  const [roadPresetId, setRoadPresetId] = useState(initialRoadPreset.id);
+  const [roadPresetSection, setRoadPresetSection] = useState<RoadPresetCategory | "CUSTOM">(initialRoadPreset.category);
   const [customRoadPresets, setCustomRoadPresets] = useState(initialRoadPresets);
   const [roadPresetEditorOpen, setRoadPresetEditorOpen] = useState(false);
   const [roadSpeed, setRoadSpeed] = useState("");
@@ -592,7 +624,7 @@ export function InteractiveMapCanvas({
 
   const selectedAreas = selectedAreaKind === "WATER" ? waterAreas : selectedAreaKind === "RELIEF" ? reliefAreas : forestAreas;
   const selectedArea = selectedAreas.find((area) => selectedAreaIds.includes(area.id)) ?? null;
-  const allRoadPresets = [...BUILT_IN_ROAD_PRESETS, ...customRoadPresets];
+  const allRoadPresets = [...initialDefaultRoadPresets, ...customRoadPresets];
   const selectedRoadPreset = allRoadPresets.find((preset) => preset.id === roadPresetId)!;
   const selectedRoundaboutPreset = asRoundaboutPreset(selectedRoadPreset);
   const defaultRoundaboutRadius = defaultRoundaboutInnerRadius(selectedRoadPreset);
@@ -609,6 +641,18 @@ export function InteractiveMapCanvas({
   const intersections = roadIntersections(networkRoads);
   const selectedRoads = roadSegments.filter((road) => selectedRoadIds.includes(road.id));
   const selectedRoad = selectedRoads[0] ?? null;
+  const selectedRoadIsRoundabout = selectedRoad?.preset.id.endsWith("-roundabout") ?? false;
+  const selectedRoadBasePresetId = selectedRoadIsRoundabout
+    ? selectedRoad!.preset.id.slice(0, -"-roundabout".length)
+    : selectedRoad?.preset.id ?? "";
+  const selectedRoadBasePreset = selectedRoad
+    ? selectedRoadIsRoundabout
+      ? { ...selectedRoad.preset, id: selectedRoadBasePresetId, name: selectedRoad.preset.name.replace(/^Rond-point · /, "") }
+      : selectedRoad.preset
+    : null;
+  const roadAxisPresets = selectedRoadBasePreset && !allRoadPresets.some((preset) => preset.id === selectedRoadBasePresetId)
+    ? [selectedRoadBasePreset, ...allRoadPresets]
+    : allRoadPresets;
   const selectedRoadSegmentCount = selectedRoad?.preset.id.endsWith("-roundabout") ? 1 : selectedRoadIds.length;
   const selectedRoadLength = selectedRoads.reduce((total, road) => total + roadPolylineLength(road.points), 0);
   const activeRoadSnap = activeRoadPoints.length >= 2 ? roadSnapAtPoint(activeRoadPoints.at(-1)!, activeRoadPoints[0]) : null;
@@ -625,7 +669,7 @@ export function InteractiveMapCanvas({
     if (!window.confirm(`Supprimer définitivement le preset « ${preset.name} » ?`)) return;
     const deleted = await deleteRoadPresetAction(mapId, preset.id);
     if (!deleted) return;
-    const fallback = BUILT_IN_ROAD_PRESETS.find((candidate) => candidate.category === preset.category)!;
+    const fallback = initialDefaultRoadPresets.find((candidate) => candidate.category === preset.category) ?? initialDefaultRoadPresets[0];
     setCustomRoadPresets((current) => current.filter((candidate) => candidate.id !== preset.id));
     setRoadPresetId((current) => current === preset.id ? fallback.id : current);
   }
@@ -672,7 +716,7 @@ export function InteractiveMapCanvas({
     if (junction) return { point: junction.point, roadId: "intersection", endpoint: null, lineOffset: 0, tangent: { x: 0, y: 0 } };
     const originRoad = start ? nearestRoadSnap(roadSegments, start, 0.01) : null;
     const excludedRoadIds = originRoad ? [originRoad.roadId] : [];
-    const nearestTarget = nearestRoadSnap(roadSegments, point, ROAD_SNAP_SCREEN_RADIUS / scale, excludedRoadIds, roadDrawingMethod === "ROUNDABOUT");
+    const nearestTarget = centerInteriorRoadSnap(nearestRoadSnap(roadSegments, point, ROAD_SNAP_SCREEN_RADIUS / scale, excludedRoadIds, roadDrawingMethod === "ROUNDABOUT"));
     const targetRoad = nearestTarget ? roadSegments.find((road) => road.id === nearestTarget.roadId) : null;
     const roundaboutRoads = targetRoad?.preset.id.endsWith("-roundabout")
       ? networkRoads.filter((road) => road.id === targetRoad.id || road.sourceIds?.includes(targetRoad.id) === true)
@@ -799,14 +843,16 @@ export function InteractiveMapCanvas({
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name"));
     const description = String(data.get("description"));
+    const selectedPreset = roadAxisPresets.find((preset) => preset.id === String(data.get("presetId")))!;
+    const preset = selectedRoadIsRoundabout ? asRoundaboutPreset(selectedPreset) : selectedPreset;
     const speed = Number(data.get("speed"));
     setSaveStatus("saving");
-    const saved = await updateRoadAxisAction(mapId, { segmentIds: selectedRoadIds, name, description, speed });
+    const saved = await updateRoadAxisAction(mapId, { segmentIds: selectedRoadIds, name, description, preset, speed });
     if (!saved) {
       setSaveStatus("error");
       return;
     }
-    setRoadSegments((current) => current.map((road) => selectedRoadIds.includes(road.id) ? { ...road, name, description, speed } : road));
+    setRoadSegments((current) => current.map((road) => selectedRoadIds.includes(road.id) ? { ...road, name, description, preset, speed } : road));
     setSaveStatus("saved");
   }
 
@@ -852,29 +898,30 @@ export function InteractiveMapCanvas({
       onWheel={handleWheel}
       style={gridStyle}
     >
-      {!mobileReadOnly ? <MapToolSidebar brushShape={brushShape} brushWidth={brushWidth} canEdit={editingAllowed} erasing={toolErasing} mode={toolMode} onBrushShapeChange={setBrushShape} onBrushWidthChange={setBrushWidth} onDeleteAll={deleteAllObjects} onErasingChange={(erasing) => setToolErasers((current) => ({ ...current, [toolMode as AreaKind]: erasing }))} onModeChange={changeToolMode} onPedestrianDebugChange={setPedestrianDebug} onRoadDebugChange={setRoadDebug} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} /> : null}
+      {!mobileReadOnly ? <MapToolSidebar brushShape={brushShape} brushWidth={brushWidth} canEdit={editingAllowed} erasing={toolErasing} mode={toolMode} onBrushShapeChange={setBrushShape} onBrushWidthChange={setBrushWidth} onDeleteAll={deleteAllObjects} onErasingChange={(erasing) => setToolErasers((current) => ({ ...current, [toolMode as AreaKind]: erasing }))} onModeChange={changeToolMode} onPedestrianDebugChange={setPedestrianDebug} onRoadDebugChange={setRoadDebug} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} themeControl={mapThemeControl} /> : null}
       {mobileReadOnly && canEdit ? <div className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border bg-surface/95 px-3 py-1.5 text-xs font-semibold text-muted shadow-lg">Lecture seule sur mobile</div> : null}
       <svg aria-label="Objets cartographiques" className="pointer-events-none absolute inset-0 size-full overflow-visible">
         <svg className="overflow-visible" height="100%" width="100%" x="50%" y="50%">
           <defs>
+            <RoadThemeDefs />
             <filter colorInterpolationFilters="sRGB" height="200%" id="forest-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#052e16" result="color" />
+              <feFlood floodColor="var(--map-forest-outline, #052e16)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
             <filter colorInterpolationFilters="sRGB" height="200%" id="water-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#0284c7" result="color" />
+              <feFlood floodColor="var(--map-water-outline, #0284c7)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
             <filter colorInterpolationFilters="sRGB" height="200%" id="relief-final-outline" width="200%" x="-50%" y="-50%">
               <feMorphology in="SourceAlpha" operator="dilate" radius={1.5 / scale} result="dilated" />
               <feComposite in="dilated" in2="SourceAlpha" operator="out" result="ring" />
-              <feFlood floodColor="#78350f" result="color" />
+              <feFlood floodColor="var(--map-relief-outline, #78350f)" result="color" />
               <feComposite in="color" in2="ring" operator="in" result="outline" />
               <feMerge><feMergeNode in="outline" /><feMergeNode in="SourceGraphic" /></feMerge>
             </filter>
@@ -892,9 +939,9 @@ export function InteractiveMapCanvas({
             </mask>)}
           </defs>
           <g transform={`scale(${scale}) translate(${-view.x} ${-view.y})`}>
-            <g filter="url(#forest-final-outline)"><BrushAreaLayer areas={visibleForestAreas} erasers={visibleErasers} fill="#166534" infoMode={false} kind="FORESTS" selectedIds={[]} /></g>
-            <g filter="url(#relief-final-outline)"><BrushAreaLayer areas={visibleReliefAreas} erasers={visibleErasers} fill="#a16207" infoMode={false} kind="RELIEF" selectedIds={[]} /></g>
-            <g filter="url(#water-final-outline)"><BrushAreaLayer areas={visibleWaterAreas} erasers={visibleErasers} fill="#7dd3fc" infoMode={false} kind="WATER" selectedIds={[]} /></g>
+            <g filter="url(#forest-final-outline)"><BrushAreaLayer areas={visibleForestAreas} erasers={visibleErasers} fill="var(--map-forest, #166534)" infoMode={false} kind="FORESTS" selectedIds={[]} /></g>
+            <g filter="url(#relief-final-outline)"><BrushAreaLayer areas={visibleReliefAreas} erasers={visibleErasers} fill="var(--map-relief, #a16207)" infoMode={false} kind="RELIEF" selectedIds={[]} /></g>
+            <g filter="url(#water-final-outline)"><BrushAreaLayer areas={visibleWaterAreas} erasers={visibleErasers} fill="var(--map-water, #7dd3fc)" infoMode={false} kind="WATER" selectedIds={[]} /></g>
             <RoadRoundaboutMask id="map-roundabout-clearance" roads={roundaboutMaskRoads} />
             <g mask="url(#map-roundabout-clearance)">
               <RoadSegmentLayer roads={roadSegments} />
@@ -907,9 +954,9 @@ export function InteractiveMapCanvas({
               <circle data-road-snap-offset={visibleRoadSnap.lineOffset} data-road-snap-source={visibleRoadSnap.roadId === "grid" ? "grid" : "road"} data-road-snap-target={visibleRoadSnap.endpoint?.toLowerCase() ?? "axis"} fill="var(--surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={visibleRoadSnap.point.x} cy={visibleRoadSnap.point.y} />
               <path d={`M${visibleRoadSnap.point.x - 8 / scale} ${visibleRoadSnap.point.y}H${visibleRoadSnap.point.x + 8 / scale}M${visibleRoadSnap.point.x} ${visibleRoadSnap.point.y - 8 / scale}V${visibleRoadSnap.point.y + 8 / scale}`} fill="none" stroke="#38bdf8" strokeWidth={1.25 / scale} />
             </g> : null}
-            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#166534" infoMode kind="FORESTS" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#a16207" infoMode kind="RELIEF" selectedIds={selectedAreaIds} /></g> : null}
-            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="#7dd3fc" infoMode kind="WATER" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-forest, #166534)" infoMode kind="FORESTS" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-relief, #a16207)" infoMode kind="RELIEF" selectedIds={selectedAreaIds} /></g> : null}
+            {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><BrushAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-water, #7dd3fc)" infoMode kind="WATER" selectedIds={selectedAreaIds} /></g> : null}
             {selectedRoadIds.length ? <g mask="url(#map-roundabout-clearance)"><g data-road-axis-selection="true" filter="url(#selected-final-outline)"><RoadSegmentLayer roads={selectedRoads} roundaboutContext={roadSegments} /></g></g> : null}
           </g>
         </svg>
@@ -948,13 +995,16 @@ export function InteractiveMapCanvas({
             </svg>
           </button>
         </form>
-        {coordinateError ? <p className="mt-2 text-red-600 dark:text-red-400" role="alert">Coordonnées invalides.</p> : null}
+        {coordinateError ? <p className="map-status-error mt-2" role="alert">Coordonnées invalides.</p> : null}
       </div>
       {selectedRoad ? <form aria-label="Informations de l’axe routier" className="grid gap-3 rounded-xl border bg-surface/95 p-4 shadow-xl backdrop-blur" onPointerDown={(event) => event.stopPropagation()} onSubmit={saveRoadAxis} onWheel={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between"><div><h2 className="font-semibold">Infrastructure routière</h2><p className="text-xs text-muted">Axe routier · {selectedRoadSegmentCount} segment{selectedRoadSegmentCount > 1 ? "s" : ""}</p></div><button aria-label="Fermer les informations routières" className="text-muted" onClick={() => { setSelectedRoadIds([]); setSaveStatus("idle"); }} type="button">×</button></div>
         <label className="grid gap-1 text-xs"><span>Nom</span><input className="rounded-lg border bg-canvas px-3 py-2" defaultValue={selectedRoad.name} disabled={!editingAllowed} key={`${selectedRoad.id}-road-name`} name="name" onChange={() => setSaveStatus("idle")} required /></label>
         <label className="grid gap-1 text-xs"><span>Description</span><textarea className="min-h-20 rounded-lg border bg-canvas px-3 py-2" defaultValue={selectedRoad.description} disabled={!editingAllowed} key={`${selectedRoad.id}-road-description`} name="description" onChange={() => setSaveStatus("idle")} /></label>
-        <div className="grid grid-cols-2 gap-2 text-xs"><span className="rounded-lg border bg-canvas px-3 py-2"><b className="block text-muted">Type de voirie</b>{selectedRoad.preset.name}</span><span className="rounded-lg border bg-canvas px-3 py-2"><b className="block text-muted">Longueur de l’axe</b>{selectedRoadLength.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} m</span></div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <RoadAxisPresetSelect disabled={!editingAllowed} initialPresetId={selectedRoadBasePresetId} key={`${selectedRoad.id}-road-preset`} onChange={() => setSaveStatus("idle")} presets={roadAxisPresets} />
+          <span className="rounded-lg border bg-canvas px-3 py-2"><b className="block text-muted">Longueur de l’axe</b>{selectedRoadLength.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} m</span>
+        </div>
         <label className="grid gap-1 text-xs"><span>Vitesse</span><span className="flex items-center gap-3"><span aria-label="Limitation de vitesse de l’axe" className="speed-limit-sign grid size-11 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-slate-950 ring-1 ring-red-950/20">{selectedRoad.speed || selectedRoad.preset.defaultSpeed}</span><input className="h-10 min-w-0 flex-1 rounded-lg border bg-canvas px-3" defaultValue={selectedRoad.speed || selectedRoad.preset.defaultSpeed} disabled={!editingAllowed} max="300" min="1" name="speed" onChange={() => setSaveStatus("idle")} required type="number" /><span>km/h</span></span></label>
         {editingAllowed ? <div className="grid grid-cols-2 gap-2">
           <button className={`rounded-lg px-3 py-2 text-sm font-semibold text-white transition active:scale-[0.98] ${saveStatus === "saved" ? "bg-emerald-600" : saveStatus === "error" ? "bg-red-600" : "bg-accent hover:bg-accent-strong"}`} type="submit">{saveStatus === "saving" ? "Enregistrement…" : saveStatus === "saved" ? "Enregistré" : "Enregistrer"}</button>
@@ -975,7 +1025,7 @@ export function InteractiveMapCanvas({
             <button className="rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-500 transition hover:bg-red-500/10 active:scale-[0.97]" onClick={deleteSelectedObject} type="button">Supprimer l’objet</button>
           </div>
           <div aria-live="polite" className="min-h-5 text-center text-xs font-medium">
-            {saveStatus === "saved" ? <span className="text-emerald-600 dark:text-emerald-400">Modifications enregistrées.</span> : saveStatus === "error" ? <span className="text-red-600 dark:text-red-400" role="alert">Échec de l’enregistrement. Réessayez.</span> : null}
+            {saveStatus === "saved" ? <span className="map-status-success">Modifications enregistrées.</span> : saveStatus === "error" ? <span className="map-status-error" role="alert">Échec de l’enregistrement. Réessayez.</span> : null}
           </div>
         </> : null}
       </form> : null}

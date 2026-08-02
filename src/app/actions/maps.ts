@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
+import { findMapTheme } from "@/lib/map-themes";
 import {
   getMapAccess,
   inviteUserToMap,
@@ -26,6 +27,10 @@ const mapSchema = z.object({
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(500),
   visibility: z.unknown().refine(isMapVisibility),
+});
+
+const createMapSchema = mapSchema.extend({
+  defaultThemeId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
 });
 
 const invitationSchema = z.object({
@@ -96,6 +101,7 @@ const roadMetadataSchema = z.object({
   segmentIds: z.array(z.string().min(1)).min(1).max(10_000),
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(500),
+  preset: z.object({ id: z.string().min(1), isCustom: z.boolean() }).and(roadPresetSchema),
   speed: z.number().int().min(1).max(300),
 });
 
@@ -105,10 +111,11 @@ export async function createMapAction(
   _state: MapFormState,
   formData: FormData,
 ): Promise<MapFormState> {
-  const data = mapSchema.safeParse({
+  const data = createMapSchema.safeParse({
     name: formData.get("name"),
     description: formData.get("description") ?? "",
     visibility: formData.get("visibility"),
+    defaultThemeId: formData.get("defaultThemeId") ?? undefined,
   });
 
   if (!data.success) {
@@ -116,6 +123,11 @@ export async function createMapAction(
   }
 
   const user = await requireUser();
+  const requestedThemeId = data.data.defaultThemeId
+    ?? (user.theme === "DARK" ? "mapper-dark" : "mapper-light");
+  const defaultThemeId = await findMapTheme(requestedThemeId)
+    ? requestedThemeId
+    : "mapper-light";
   let map: { id: string };
 
   try {
@@ -125,6 +137,10 @@ export async function createMapAction(
         description: data.data.description,
         visibility: data.data.visibility,
         creatorId: user.id,
+        defaultThemeId,
+        themePreferences: {
+          create: { userId: user.id, themeId: defaultThemeId },
+        },
       },
       select: { id: true },
     });
@@ -133,6 +149,44 @@ export async function createMapAction(
   }
 
   redirect(`/maps/${map.id}`);
+}
+
+export async function updateMapThemeAction(
+  mapId: string,
+  themeId: string,
+): Promise<boolean> {
+  if (!await findMapTheme(themeId)) {
+    return false;
+  }
+
+  const user = await getCurrentUser();
+  if (!user) {
+    return false;
+  }
+
+  const access = await getMapAccess(mapId, user.id);
+  if (!access?.canEdit) {
+    return false;
+  }
+
+  const database = getDatabase();
+  await database.$transaction(async (transaction) => {
+    await transaction.mapThemePreference.upsert({
+      where: { mapId_userId: { mapId, userId: user.id } },
+      create: { mapId, userId: user.id, themeId },
+      update: { themeId },
+    });
+
+    if (access.isOwner) {
+      await transaction.mapDocument.update({
+        where: { id: mapId },
+        data: { defaultThemeId: themeId },
+      });
+    }
+  });
+
+  revalidatePath(`/maps/${mapId}`);
+  return true;
 }
 
 export async function updateMapAction(
@@ -378,9 +432,12 @@ export async function createRoadPresetAction(mapId: string, input: {
     : data.data.divided
       ? data.data
       : { ...data.data, medianWidth: 0, medianType: "NONE" as const };
+  const database = getDatabase();
+  const duplicate = await database.mapRoadPreset.findFirst({ where: { mapId, preset: { name: normalized.name } } });
+  if (duplicate) return null;
   try {
-    return await getDatabase().roadPreset.create({
-      data: { mapId, ...normalized },
+    return await database.roadPreset.create({
+      data: { ...normalized, mapSelections: { create: { mapId } } },
       select: { id: true, name: true, category: true, lanesForward: true, lanesBackward: true, divided: true, medianWidth: true, medianType: true, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: true, cycleTrackRight: true, motorway: true, defaultSpeed: true },
     });
   } catch {
@@ -471,7 +528,7 @@ export async function createRoadSegmentAction(mapId: string, input: {
   });
 }
 
-export async function updateRoadAxisAction(mapId: string, input: { segmentIds: string[]; name: string; description: string; speed: number }): Promise<boolean> {
+export async function updateRoadAxisAction(mapId: string, input: { segmentIds: string[]; name: string; description: string; preset: RoadPresetData; speed: number }): Promise<boolean> {
   const data = roadMetadataSchema.safeParse(input);
   const user = await getCurrentUser();
   if (!data.success || !user) return false;
@@ -479,7 +536,7 @@ export async function updateRoadAxisAction(mapId: string, input: { segmentIds: s
   if (!access?.canEdit) return false;
   const result = await getDatabase().roadSegment.updateMany({
     where: { mapId, id: { in: data.data.segmentIds } },
-    data: { name: data.data.name, description: data.data.description, speed: data.data.speed },
+    data: { name: data.data.name, description: data.data.description, preset: data.data.preset, speed: data.data.speed },
   });
   return result.count === data.data.segmentIds.length;
 }
@@ -499,7 +556,9 @@ export async function deleteRoadPresetAction(mapId: string, presetId: string): P
   if (!user || !presetId) return false;
   const access = await getMapAccess(mapId, user.id);
   if (!access?.canEdit) return false;
-  const result = await getDatabase().roadPreset.deleteMany({ where: { id: presetId, mapId } });
+  const database = getDatabase();
+  const result = await database.mapRoadPreset.deleteMany({ where: { mapId, presetId } });
+  if (result.count > 0) await database.roadPreset.deleteMany({ where: { id: presetId, defaultSelection: null, mapSelections: { none: {} } } });
   return result.count > 0;
 }
 

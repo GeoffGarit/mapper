@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   getCurrentUser: vi.fn(),
   getMapAccess: vi.fn(),
+  findMapTheme: vi.fn(),
   findWater: vi.fn(),
   updateWater: vi.fn(),
   deleteWater: vi.fn(),
@@ -24,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   updateRelief: vi.fn(),
   deleteRelief: vi.fn(),
   updateMany: vi.fn(),
+  updateMapDocument: vi.fn(),
+  upsertMapTheme: vi.fn(),
   deleteWaterOne: vi.fn(),
   deleteForestOne: vi.fn(),
   deleteReliefOne: vi.fn(),
@@ -31,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   findErasers: vi.fn(),
   createRoadPreset: vi.fn(),
   deleteRoadPreset: vi.fn(),
+  deleteRoadPresetDefinition: vi.fn(),
+  findMapRoadPreset: vi.fn(),
   createRoadSegment: vi.fn(),
   findRoadSegments: vi.fn(),
   updateRoadSegment: vi.fn(),
@@ -47,13 +52,16 @@ vi.mock("@/lib/database", () => ({
       mapDocument: {
       create: mocks.create,
       deleteMany: mocks.deleteMany,
+      update: mocks.updateMapDocument,
       updateMany: mocks.updateMany,
       },
+      mapThemePreference: { upsert: mocks.upsertMapTheme },
       waterArea: { create: mocks.createWater, findUnique: mocks.findWater, update: mocks.updateWater, deleteMany: mocks.deleteWater, delete: mocks.deleteWaterOne },
       forestArea: { create: mocks.createForest, findUnique: mocks.findForest, update: mocks.updateForest, deleteMany: mocks.deleteForest, delete: mocks.deleteForestOne },
       eraserStroke: { create: mocks.createEraser, deleteMany: mocks.deleteErasers, findMany: mocks.findErasers, update: mocks.updateEraser },
       reliefArea: { create: mocks.createRelief, findUnique: mocks.findRelief, update: mocks.updateRelief, deleteMany: mocks.deleteRelief, delete: mocks.deleteReliefOne },
-      roadPreset: { create: mocks.createRoadPreset, deleteMany: mocks.deleteRoadPreset },
+      roadPreset: { create: mocks.createRoadPreset, deleteMany: mocks.deleteRoadPresetDefinition },
+      mapRoadPreset: { findFirst: mocks.findMapRoadPreset, deleteMany: mocks.deleteRoadPreset },
       roadSegment: { create: mocks.createRoadSegment, findMany: mocks.findRoadSegments, update: mocks.updateRoadSegment, updateMany: mocks.updateRoadSegments, deleteMany: mocks.deleteRoadSegments },
     };
     return { ...database, $transaction: (callback: (transaction: typeof database) => unknown) => callback(database) };
@@ -63,12 +71,14 @@ vi.mock("@/lib/maps", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/maps")>();
   return { ...actual, inviteUserToMap: mocks.inviteUserToMap, getMapAccess: mocks.getMapAccess };
 });
+vi.mock("@/lib/map-themes", () => ({ findMapTheme: mocks.findMapTheme }));
 
 import {
   createMapAction,
   deleteMapAction,
   inviteMapAction,
   updateMapAction,
+  updateMapThemeAction,
   createWaterAreaAction,
   updateWaterAreaAction,
   deleteAllMapObjectsAction,
@@ -99,13 +109,16 @@ const inviteState = { error: null, success: null };
 
 describe("map actions", () => {
   beforeEach(() => {
-    mocks.requireUser.mockResolvedValue({ id: "owner-1" });
+    mocks.requireUser.mockResolvedValue({ id: "owner-1", theme: "LIGHT" });
     mocks.create.mockResolvedValue({ id: "map-1" });
     mocks.deleteMany.mockResolvedValue({ count: 1 });
     mocks.inviteUserToMap.mockResolvedValue("INVITED");
     mocks.updateMany.mockResolvedValue({ count: 1 });
     mocks.getCurrentUser.mockResolvedValue({ id: "owner-1" });
-    mocks.getMapAccess.mockResolvedValue({ canEdit: true });
+    mocks.getMapAccess.mockResolvedValue({ canEdit: true, isOwner: false });
+    mocks.findMapTheme.mockResolvedValue({ id: "mapper-light" });
+    mocks.upsertMapTheme.mockResolvedValue({});
+    mocks.updateMapDocument.mockResolvedValue({});
     mocks.createWater.mockResolvedValue({ id: "water-1" });
     mocks.findWater.mockResolvedValue({ id: "water-1", mapId: "map-1", name: "Lac", description: "Calme", brushShape: "ROUND", brushWidth: 20 });
     mocks.updateWater.mockResolvedValue({});
@@ -127,6 +140,8 @@ describe("map actions", () => {
     mocks.findErasers.mockResolvedValue([]);
     mocks.createRoadPreset.mockResolvedValue({ id: "road-preset-1" });
     mocks.deleteRoadPreset.mockResolvedValue({ count: 1 });
+    mocks.deleteRoadPresetDefinition.mockResolvedValue({ count: 1 });
+    mocks.findMapRoadPreset.mockResolvedValue(null);
     mocks.createRoadSegment.mockResolvedValue({ id: "road-segment-1" });
     mocks.updateRoadSegment.mockResolvedValue({});
     mocks.findRoadSegments.mockResolvedValue([{ id: "road-segment-1", name: "Axe routier", description: "", preset: { category: "URBAN" }, speed: 40, method: "STRAIGHT", points: [{ x: 0, y: 0 }, { x: 100, y: 20 }] }]);
@@ -156,9 +171,58 @@ describe("map actions", () => {
   it("creates a private map and redirects", async () => {
     await createMapAction(mapState, form(mapData));
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: { ...mapData, creatorId: "owner-1" },
+      data: {
+        ...mapData,
+        creatorId: "owner-1",
+        defaultThemeId: "mapper-light",
+        themePreferences: { create: { userId: "owner-1", themeId: "mapper-light" } },
+      },
     }));
     expect(mocks.redirect).toHaveBeenCalledWith("/maps/map-1");
+  });
+
+  it("uses the creator's resolved theme when creating a map", async () => {
+    mocks.requireUser.mockResolvedValueOnce({ id: "owner-1", theme: "DARK" });
+    await createMapAction(mapState, form(mapData));
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ defaultThemeId: "mapper-dark" }),
+    }));
+
+    await createMapAction(mapState, form({ ...mapData, defaultThemeId: "interstate-light" }));
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ defaultThemeId: "interstate-light" }),
+    }));
+
+    mocks.findMapTheme.mockResolvedValueOnce(null);
+    await createMapAction(mapState, form({ ...mapData, defaultThemeId: "missing-theme" }));
+    expect(mocks.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ defaultThemeId: "mapper-light" }),
+    }));
+  });
+
+  it("stores map themes only for editors and updates the owner's default", async () => {
+    mocks.findMapTheme.mockResolvedValueOnce(null);
+    await expect(updateMapThemeAction("map-1", "sepia")).resolves.toBe(false);
+    mocks.getCurrentUser.mockResolvedValueOnce(null);
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(false);
+    mocks.getMapAccess.mockResolvedValueOnce({ canEdit: false, isOwner: false });
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(false);
+
+    await expect(updateMapThemeAction("map-1", "mapper-dark")).resolves.toBe(true);
+    expect(mocks.upsertMapTheme).toHaveBeenCalledWith({
+      where: { mapId_userId: { mapId: "map-1", userId: "owner-1" } },
+      create: { mapId: "map-1", userId: "owner-1", themeId: "mapper-dark" },
+      update: { themeId: "mapper-dark" },
+    });
+    expect(mocks.updateMapDocument).not.toHaveBeenCalled();
+
+    mocks.getMapAccess.mockResolvedValueOnce({ canEdit: true, isOwner: true });
+    await expect(updateMapThemeAction("map-1", "mapper-light")).resolves.toBe(true);
+    expect(mocks.updateMapDocument).toHaveBeenCalledWith({
+      where: { id: "map-1" },
+      data: { defaultThemeId: "mapper-light" },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/maps/map-1");
   });
 
   it("validates map updates", async () => {
@@ -402,7 +466,7 @@ describe("map actions", () => {
   it("creates divided and undivided custom road presets", async () => {
     const input = { name: "Boulevard", category: "URBAN" as const, lanesForward: 2, lanesBackward: 1, divided: true, medianWidth: 4, medianType: "PLANTED" as const, sidewalkLeft: true, sidewalkRight: false, cycleTrackLeft: false, cycleTrackRight: true, motorway: false, defaultSpeed: 50 };
     await expect(createRoadPresetAction("map-1", input)).resolves.toEqual({ id: "road-preset-1" });
-    expect(mocks.createRoadPreset).toHaveBeenLastCalledWith(expect.objectContaining({ data: { mapId: "map-1", ...input } }));
+    expect(mocks.createRoadPreset).toHaveBeenLastCalledWith(expect.objectContaining({ data: { ...input, mapSelections: { create: { mapId: "map-1" } } } }));
     await createRoadPresetAction("map-1", { ...input, name: "Rue", divided: false, medianWidth: 12, medianType: "GRASS" });
     expect(mocks.createRoadPreset).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ divided: false, medianWidth: 0, medianType: "NONE" }) }));
     await createRoadPresetAction("map-1", { ...input, name: "Autoroute", category: "RURAL", divided: false, medianType: "PLANTED", motorway: true });
@@ -417,13 +481,16 @@ describe("map actions", () => {
     await expect(createRoadPresetAction("map-1", valid)).resolves.toBeNull();
     mocks.getMapAccess.mockResolvedValueOnce({ canEdit: false });
     await expect(createRoadPresetAction("map-1", valid)).resolves.toBeNull();
+    mocks.findMapRoadPreset.mockResolvedValueOnce({ presetId: "duplicate" });
+    await expect(createRoadPresetAction("map-1", valid)).resolves.toBeNull();
     mocks.createRoadPreset.mockRejectedValueOnce(new Error("duplicate"));
     await expect(createRoadPresetAction("map-1", valid)).resolves.toBeNull();
   });
 
   it("deletes only editable custom road presets from their map", async () => {
     await expect(deleteRoadPresetAction("map-1", "preset-1")).resolves.toBe(true);
-    expect(mocks.deleteRoadPreset).toHaveBeenCalledWith({ where: { id: "preset-1", mapId: "map-1" } });
+    expect(mocks.deleteRoadPreset).toHaveBeenCalledWith({ where: { mapId: "map-1", presetId: "preset-1" } });
+    expect(mocks.deleteRoadPresetDefinition).toHaveBeenCalledWith({ where: { id: "preset-1", defaultSelection: null, mapSelections: { none: {} } } });
     mocks.deleteRoadPreset.mockResolvedValueOnce({ count: 0 });
     await expect(deleteRoadPresetAction("map-1", "missing")).resolves.toBe(false);
     await expect(deleteRoadPresetAction("map-1", "")).resolves.toBe(false);
@@ -493,9 +560,10 @@ describe("map actions", () => {
   });
 
   it("updates the metadata shared by every segment of a road axis", async () => {
-    const input = { segmentIds: ["road-1", "road-2"], name: "Boulevard central", description: "Axe structurant", speed: 50 };
+    const preset = { id: "urban-two-way-2", name: "2 × 1 voie · double sens", category: "URBAN" as const, lanesForward: 1, lanesBackward: 1, divided: false, medianWidth: 0, medianType: "NONE" as const, sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: false, cycleTrackRight: false, motorway: false, defaultSpeed: 50, isCustom: false };
+    const input = { segmentIds: ["road-1", "road-2"], name: "Boulevard central", description: "Axe structurant", preset, speed: 50 };
     await expect(updateRoadAxisAction("map-1", input)).resolves.toBe(true);
-    expect(mocks.updateRoadSegments).toHaveBeenCalledWith({ where: { mapId: "map-1", id: { in: input.segmentIds } }, data: { name: input.name, description: input.description, speed: 50 } });
+    expect(mocks.updateRoadSegments).toHaveBeenCalledWith({ where: { mapId: "map-1", id: { in: input.segmentIds } }, data: { name: input.name, description: input.description, preset, speed: 50 } });
     mocks.updateRoadSegments.mockResolvedValueOnce({ count: 1 });
     await expect(updateRoadAxisAction("map-1", input)).resolves.toBe(false);
     await expect(updateRoadAxisAction("map-1", { ...input, segmentIds: [] })).resolves.toBe(false);

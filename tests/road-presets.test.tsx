@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { RoadPresetPreview } from "@/components/road-preset-preview";
-import { mergeRoadContinuations, mergeRoundaboutFragments, roadAxisAtPoint, RoadAxisHighlight, RoadNetworkOverlay, RoadSegmentGraphic, RoadSegmentLayer, type RoadSegmentData } from "@/components/road-segment-layer";
-import { connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadEndTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, splitRoadsAtIntersections } from "@/lib/road-network";
+import { mergeRoadContinuations, mergeRoundaboutFragments, roadAxisAtPoint, RoadAxisHighlight, RoadNetworkOverlay, RoadSegmentGraphic, RoadSegmentLayer, RoadThemeDefs, type RoadSegmentData } from "@/components/road-segment-layer";
+import { centerInteriorRoadSnap, connectedRoadAxisIds, curvePoints, doubleTangentCurvePoints, nearestRoadSnap, roadContainsPoint, roadEndpointTangent, roadEndTangent, roadIntersections, roadPolylineLength, roundaboutPoints, smoothFreehandPoints, splitRoadsAtIntersections } from "@/lib/road-network";
 import { asRoundaboutPreset, BUILT_IN_ROAD_PRESETS, defaultRoundaboutInnerRadius, ROAD_CATEGORY_LABELS, ROAD_MEDIAN_LABELS, roadPresetWidthMeters, roadSnapOffsets, type RoadPresetData } from "@/lib/road-presets";
 
 const custom = (overrides: Partial<RoadPresetData>): RoadPresetData => ({
@@ -26,6 +26,24 @@ const custom = (overrides: Partial<RoadPresetData>): RoadPresetData => ({
 });
 
 describe("road presets", () => {
+  it("defines deterministic surface patterns without unbounded SVG filters", () => {
+    const markup = renderToStaticMarkup(<svg><defs><RoadThemeDefs /></defs></svg>);
+    expect(markup).not.toContain("<filter");
+    expect(markup).not.toContain("feTurbulence");
+    expect(markup).toContain('id="mapper-road-asphalt-road"');
+    expect(markup).toContain('id="mapper-road-gravel-road"');
+    expect(markup.match(/data-road-surface-pattern="gravel"/g)).toHaveLength(4);
+    expect(markup).toContain("<ellipse");
+    expect(markup).toContain('height="3.132"');
+    expect(markup).toContain('transform="scale(.58)"');
+    expect(markup).toContain("var(--map-road-gravel-highlight, #cbd5e1)");
+    expect(markup).toContain('id="mapper-road-paved-road"');
+    expect(markup).toContain('id="mapper-road-paved-sidewalk"');
+    expect(markup).toContain('id="mapper-road-paved-cycle"');
+    expect(markup).toContain('height="1.6" id="mapper-road-paved-road"');
+    expect(markup).toContain('patternUnits="userSpaceOnUse"');
+  });
+
   it("provides the complete categorized built-in catalogue", () => {
     expect(BUILT_IN_ROAD_PRESETS.filter((preset) => preset.category === "PEDESTRIAN").length).toBeGreaterThanOrEqual(4);
     expect(BUILT_IN_ROAD_PRESETS.filter((preset) => preset.category === "URBAN").length).toBeGreaterThanOrEqual(6);
@@ -104,6 +122,9 @@ describe("road presets", () => {
     const markup = renderToStaticMarkup(<RoadSegmentGraphic road={{ id: "roundabout", name: "Rond-point", description: "", preset: roundabout, speed: 30, method: "CURVE", points }} />);
     expect(markup).not.toContain('data-road-end-treatment="global-semicircle"');
     expect(markup).toContain('data-road-feature="direction-arrow"');
+    expect(markup).toContain('data-road-feature="aligned-paving"');
+    expect(markup).toContain('data-road-paving-seam="transverse"');
+    expect(markup).toContain('opacity="var(--map-road-urban-paving-opacity, 0)"');
     expect(markup).toContain('data-road-band="left-sidewalk"');
     expect(markup).not.toContain('data-road-band="right-sidewalk"');
     expect(markup.match(/data-road-feature="direction-arrow"/g)).toHaveLength(12);
@@ -208,11 +229,23 @@ describe("road presets", () => {
     expect(normal).toContain('data-road-width="9.6"');
     expect(normal).toContain('data-road-end-treatment="global-semicircle"');
     expect(normal.match(/data-road-end-sidewalk="true"/g)).toHaveLength(2);
-    expect(normal).not.toContain("#94a3b8");
+    expect(normal).toContain('data-road-feature="schematic-outline"');
+    expect(normal).toContain('stroke-width="var(--map-road-outline-width, 0px)"');
     expect(normal).not.toContain('data-road-feature="direction-arrow"');
     expect(preview).toContain('data-road-preview="true"');
     expect(preview).toContain('opacity="0.72"');
     expect(layer).toContain('data-road-id="segment"');
+    const north = { ...road, id: "north", preset: custom({ id: "narrow", sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: -50 }, { x: 0, y: 0 }] };
+    const south = { ...road, id: "south", preset: custom({ id: "narrow", sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: 0 }, { x: 0, y: 50 }] };
+    const crossingPreset = custom({ id: "wide", lanesForward: 2, lanesBackward: 2, divided: true, medianWidth: 3, sidewalkLeft: true, sidewalkRight: true });
+    const west = { ...road, id: "west", preset: crossingPreset, points: [{ x: -50, y: 0 }, { x: 0, y: 0 }] };
+    const east = { ...road, id: "east", preset: crossingPreset, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }] };
+    const intersectionLayer = renderToStaticMarkup(<RoadSegmentLayer roads={[north, south, west, east]} />);
+    expect(intersectionLayer.match(/data-road-end-cap=/g)).toHaveLength(4);
+    expect(intersectionLayer.match(/data-road-end-sidewalk="true"/g)).toHaveLength(4);
+    const selectedIntersectionLayer = renderToStaticMarkup(<RoadSegmentLayer roads={[north]} roundaboutContext={[north, south, west, east]} />);
+    expect(selectedIntersectionLayer).toContain('data-road-end-cap="start"');
+    expect(selectedIntersectionLayer).not.toContain('data-road-end-cap="end"');
     expect(renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, points: [] }} />)).toBe("");
     expect(renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, points: [{ x: 1, y: 1 }, { x: 1, y: 1 }] }} />)).toBe("");
     const oneWay = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, preset: custom({ lanesForward: 1, lanesBackward: 0 }) }} />);
@@ -220,7 +253,9 @@ describe("road presets", () => {
     const pedestrian = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, preset: custom({ category: "PEDESTRIAN", lanesForward: 1, lanesBackward: 0 }) }} />);
     expect(oneWay).not.toContain('data-road-end-sidewalk="true"');
     expect(oneWay.match(/data-road-feature="direction-arrow"/g)).toHaveLength(2);
+    expect(oneWay).toContain('data-road-feature="direction-arrow" fill="none" opacity="1"');
     expect(divided.match(/data-road-feature="direction-arrow"/g)).toHaveLength(8);
+    expect(divided).toContain('opacity="var(--map-road-divided-arrow-opacity, 1)"');
     expect(pedestrian).not.toContain('data-road-feature="direction-arrow"');
 
     const structuralVariants = [
@@ -239,8 +274,12 @@ describe("road presets", () => {
     expect(structuralMarkup).toContain("#10ac84");
     expect(structuralMarkup).toContain('data-road-feature="emergency-lane"');
     expect(structuralMarkup).toContain('data-road-feature="safety-barriers"');
+    expect(structuralMarkup).toContain('opacity="var(--map-road-barrier-opacity, 1)"');
+    expect(structuralMarkup).toContain('opacity="var(--map-road-median-opacity, 1)"');
+    expect(structuralMarkup).toContain('opacity="var(--map-road-lane-marking-opacity, 1)"');
     expect(structuralMarkup).toContain('data-road-feature="center-line"');
-    expect(structuralMarkup).toContain('stroke-dasharray="5 4"');
+    expect(structuralMarkup).toContain('stroke-dasharray="var(--map-road-lane-dash, 5 4)"');
+    expect(structuralMarkup).toContain("var(--map-road-motorway-surface");
 
     const continuousVariants = [
       custom({ id: "continuous-equipped", category: "RURAL", lanesForward: 2, lanesBackward: 2, divided: true, medianWidth: 4, medianType: "GRASS", sidewalkLeft: true, sidewalkRight: true, cycleTrackLeft: true, cycleTrackRight: true }),
@@ -254,8 +293,12 @@ describe("road presets", () => {
     expect(continuousMarkup).toContain('data-road-band="left-cycle"');
     expect(continuousMarkup).toContain('data-road-band="right-cycle"');
     expect(continuousMarkup).toContain('data-road-band="median"');
+    expect(continuousMarkup).toContain('data-road-edge="left"');
+    expect(continuousMarkup).toContain('data-road-edge="right"');
+    expect(continuousMarkup).not.toContain("calc(");
     expect(continuousMarkup).toContain('data-road-feature="emergency-lane"');
     expect(continuousMarkup).toContain('data-road-feature="safety-barriers"');
+    expect(continuousMarkup).toContain("var(--map-road-motorway-surface");
     expect(continuousMarkup).toContain("#4d7c0f");
     expect(continuousMarkup).toContain("#166534");
     expect(continuousMarkup).toContain("#EDE8D0");
@@ -310,7 +353,8 @@ describe("road presets", () => {
     const branch = road("branch", [{ x: -10, y: -10 }, { x: -10, y: 0 }]);
     expect(connectedRoadAxisIds([chainA, chainB], "a").sort()).toEqual(["a", "b"]);
     expect(connectedRoadAxisIds([chainA, chainB, branch], "a")).toEqual(["a"]);
-    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, speed: 30 }], "a").sort()).toEqual(["a", "b"]);
+    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, speed: 30 }], "a")).toEqual(["a"]);
+    expect(connectedRoadAxisIds([chainA, chainB, { ...branch, preset: custom({ id: "branch-type" }) }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA, { ...chainB, speed: 30 }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA, { ...chainB, preset: custom({ id: "another-type" }) }], "a")).toEqual(["a"]);
     expect(connectedRoadAxisIds([chainA], "missing")).toEqual(["missing"]);
@@ -349,7 +393,12 @@ describe("road presets", () => {
     const multiLane = road("multi-lane-snap", [{ x: 0, y: 0 }, { x: 100, y: 0 }], { lanesBackward: 2, lanesForward: 2, divided: true, medianWidth: 4 });
     const laneOffset = roadSnapOffsets(multiLane.preset).find((offset) => Math.abs(offset) > 1)!;
     expect(roadSnapOffsets(multiLane.preset).length).toBe(5);
-    expect(nearestRoadSnap([multiLane], { x: 50, y: laneOffset + 0.1 }, 2)).toEqual({ point: { x: 50, y: laneOffset }, roadId: "multi-lane-snap", endpoint: null, lineOffset: laneOffset, tangent: { x: 100, y: 0 } });
+    const laneSnap = nearestRoadSnap([multiLane], { x: 50, y: laneOffset + 0.1 }, 2);
+    expect(laneSnap).toEqual({ point: { x: 50, y: laneOffset }, roadId: "multi-lane-snap", endpoint: null, lineOffset: laneOffset, tangent: { x: 100, y: 0 } });
+    expect(centerInteriorRoadSnap(laneSnap)).toEqual({ point: { x: 50, y: 0 }, roadId: "multi-lane-snap", endpoint: null, lineOffset: 0, tangent: { x: 100, y: 0 } });
+    expect(centerInteriorRoadSnap({ ...laneSnap!, endpoint: "END" })).toEqual({ ...laneSnap!, endpoint: "END" });
+    expect(centerInteriorRoadSnap({ ...laneSnap!, lineOffset: 0 })).toEqual({ ...laneSnap!, lineOffset: 0 });
+    expect(centerInteriorRoadSnap(null)).toBeNull();
     expect(roadSnapOffsets({ ...multiLane.preset, category: "PEDESTRIAN" })).toEqual([0]);
     expect(roadSnapOffsets(custom({ category: "RURAL", lanesBackward: 2, lanesForward: 2, divided: true, medianWidth: 4, cycleTrackLeft: true, motorway: true })).length).toBe(5);
     expect(roadSnapOffsets(custom({ category: "RURAL", lanesBackward: 0, lanesForward: 2, motorway: true })).length).toBe(3);
@@ -382,6 +431,7 @@ describe("road presets", () => {
     expect(normal).toContain('data-road-crosswalk="true"');
     expect(normal).toContain('data-crosswalk-width="1.5"');
     expect(normal).toContain('data-road-crosswalk-junction="true"');
+    expect(normal).toContain('opacity="var(--map-road-crosswalk-opacity, 1)"');
     expect(normal).toContain('data-road-crosswalk-stripe="true"');
     expect(normal.indexOf('data-road-sidewalk-connection="true"')).toBeLessThan(normal.indexOf('data-road-crosswalk-background="true"'));
     expect(normal.indexOf('data-road-crosswalk-background="true"')).toBeLessThan(normal.indexOf('data-road-crosswalk-stripe="true"'));
@@ -389,6 +439,10 @@ describe("road presets", () => {
     expect(normal.slice(normal.indexOf('data-road-crosswalk-stripe="true"'))).toContain('stroke-linecap="butt"');
     expect(normal).toContain('data-road-intersection-surface="true"');
     expect(normal).toContain('<polygon data-road-intersection-surface="true"');
+    expect(normal).toContain('data-road-intersection-outline-clearance="true"');
+    expect(normal).toContain('stroke-width="var(--map-road-outline-width, 0px)"');
+    expect(normal).toContain('data-road-feature="intersection-paving"');
+    expect(normal).toContain('clipPathUnits="userSpaceOnUse"');
     expect(normal).not.toContain('data-road-debug="vehicle"');
     const debug = renderToStaticMarkup(<RoadNetworkOverlay intersections={intersections} pedestrianDebug roadDebug roads={[urban, pedestrian, rural]} />);
     expect(debug).toContain('data-road-debug="vehicle"');
@@ -413,6 +467,18 @@ describe("road presets", () => {
     const dividedSurface = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["divided-at-intersection", "crossing-divided"], crosswalk: false, degree: 4 }]} pedestrianDebug={false} roadDebug={false} roads={[dividedAtIntersection, crossingDivided]} />);
     expect(dividedSurface).not.toContain("#4d7c0f");
     expect(dividedSurface).toContain("#374151");
+    const motorwayAtIntersection = { ...dividedAtIntersection, id: "motorway-at-intersection", preset: { ...dividedAtIntersection.preset, motorway: true } };
+    const motorwaySurface = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["motorway-at-intersection", "crossing-divided"], crosswalk: false, degree: 4 }]} pedestrianDebug={false} roadDebug={false} roads={[motorwayAtIntersection, crossingDivided]} />);
+    expect(motorwaySurface).not.toContain("var(--map-road-motorway-surface");
+    expect(motorwaySurface).toContain("var(--map-road-urban-surface-paint");
+    expect(motorwaySurface).toContain('opacity="var(--map-road-urban-paving-opacity, 0)"');
+    const secondMotorway = { ...crossingDivided, id: "second-motorway", preset: { ...crossingDivided.preset, motorway: true } };
+    const allMotorwaySurface = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["motorway-at-intersection", "second-motorway"], crosswalk: false, degree: 4 }]} pedestrianDebug={false} roadDebug={false} roads={[motorwayAtIntersection, secondMotorway]} />);
+    expect(allMotorwaySurface).toContain("var(--map-road-motorway-surface");
+    expect(allMotorwaySurface).toContain('opacity="0"');
+    const mixedMultipleSurface = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["motorway-at-intersection", "second-motorway", "crossing-divided"], crosswalk: false, degree: 6 }]} pedestrianDebug={false} roadDebug={false} roads={[motorwayAtIntersection, secondMotorway, crossingDivided]} />);
+    expect(mixedMultipleSurface).not.toContain("var(--map-road-motorway-surface");
+    expect(mixedMultipleSurface).toContain("var(--map-road-urban-surface-paint");
     const almostParallel = road("almost-parallel", custom({ sidewalkLeft: false, sidewalkRight: false }), [{ x: -10, y: -0.5 }, { x: 10, y: 0.5 }]);
     const parallelContact = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["no-sidewalk", "almost-parallel"], crosswalk: false, degree: 4 }]} pedestrianDebug={false} roadDebug={false} roads={[noSidewalk, almostParallel]} />);
     expect(parallelContact).not.toContain('data-road-intersection-surface="true"');
@@ -446,12 +512,12 @@ describe("road presets", () => {
     const centeredSidewalkTarget = road("centered-sidewalk-target", custom({ id: "centered-sidewalk-target", lanesBackward: 2, lanesForward: 2, sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: 0 }, { x: 40, y: 0 }]);
     const centeredSidewalkMarkup = renderToStaticMarkup(<RoadNetworkOverlay intersections={[]} pedestrianDebug={false} roadDebug={false} roads={[centeredSidewalkSource, centeredSidewalkTarget]} />);
     expect(centeredSidewalkMarkup).toContain('data-road-lateral-transition="center"');
-    expect(centeredSidewalkMarkup).toContain('fill="#EDE8D0"');
+    expect(centeredSidewalkMarkup).toContain('fill="var(--map-road-sidewalk-surface-paint, var(--map-road-sidewalk, #EDE8D0))"');
     const bareLateralSource = road("bare-lateral-source", custom({ id: "bare-lateral-source", lanesBackward: 0, lanesForward: 1 }), [{ x: 70, y: lateralOffset + 25 }, { x: 70, y: lateralOffset }]);
     const reversedLateralSource = road("reversed-lateral-source", custom({ id: "reversed-lateral-source", lanesBackward: 0, lanesForward: 1 }), [{ x: 20, y: lateralOffset }, { x: 50, y: lateralOffset }]);
     const lateralVariants = renderToStaticMarkup(<RoadNetworkOverlay intersections={[]} pedestrianDebug={false} roadDebug={false} roads={[lateralTarget, bareLateralSource, reversedLateralSource]} />);
     expect((lateralVariants.match(/data-road-lateral-transition="true"/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(lateralVariants).toContain('fill="#374151"');
+    expect(lateralVariants).toContain('fill="var(--map-road-urban-surface-paint, var(--map-road-surface, #374151))"');
     const nearMiss = road("near-miss", custom({ id: "near-miss" }), [{ x: 30, y: lateralOffset + 20 }, { x: 30, y: lateralOffset + 0.005 }]);
     const degenerateSource = road("degenerate-source", custom({ id: "degenerate-source" }), [{ x: 40, y: lateralOffset }, { x: 40, y: lateralOffset }]);
     const degenerateTarget = road("degenerate-target", custom({ id: "degenerate-target" }), [{ x: 60, y: lateralOffset }, { x: 60, y: lateralOffset }]);
@@ -466,7 +532,7 @@ describe("road presets", () => {
     expect(manualTransition(pedestrianTransition, narrowTransitionRoad)).not.toContain('data-road-transition="true"');
     expect(manualTransition(narrowTransitionRoad, samePresetTransition)).not.toContain('data-road-transition="true"');
     expect(manualTransition(narrowTransitionRoad, malformedTransition)).not.toContain('data-road-transition="true"');
-    expect(manualTransition(bareNarrowTransition, bareWideTransition)).toContain('fill="#374151"');
+    expect(manualTransition(bareNarrowTransition, bareWideTransition)).toContain('fill="var(--map-road-urban-surface-paint, var(--map-road-surface, #374151))"');
     const splitLeft = road("split-left", custom({ id: "split-left", sidewalkLeft: true, sidewalkRight: true }), [{ x: -20, y: 0 }, { x: 0, y: 0 }]);
     const splitRight = road("split-right", custom({ id: "split-right", sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: 0 }, { x: 20, y: 0 }]);
     const splitBranch = road("split-branch", custom({ id: "split-branch", sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: -20 }, { x: 0, y: 0 }]);
@@ -529,6 +595,11 @@ describe("road presets", () => {
     expect(markup).toContain('data-road-continuous="true"');
     expect(markup).not.toContain('data-road-piece="true"');
     expect(markup.match(/data-road-feature="direction-arrow"/g)).toHaveLength(2);
+    expect(markup).toContain('data-road-paving-row-parity=');
+    expect(markup).toMatch(/d="[^"]*Q[^"]*" data-road-paving-seam="longitudinal"/);
+    expect(markup).not.toMatch(/-?\d+\.\d{7,}/);
+    const negativeZero = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "negative-zero", points: [{ x: -0, y: -0 }, { x: 10, y: 0 }] }} />);
+    expect(negativeZero).toContain("translate(0 0)");
     const tightCorner = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "tight", preset: custom({ sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }] }} />);
     expect(tightCorner).toContain('data-road-render-point-count="13"');
     expect(tightCorner).toContain('data-road-end-treatment="global-semicircle"');
@@ -539,7 +610,7 @@ describe("road presets", () => {
     const tightEmpty = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "tight-empty", preset: custom({ lanesForward: 0, lanesBackward: 0 }), points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }] }} />);
     expect(tightEmpty).toContain('data-road-render-point-count="13"');
     const tightPedestrian = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "tight-pedestrian", preset: custom({ category: "PEDESTRIAN", lanesForward: 1, lanesBackward: 0 }), points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }] }} />);
-    expect(tightPedestrian).toContain('stroke="#EDE8D0"');
+    expect(tightPedestrian).toContain('stroke="var(--map-road-pedestrian-surface-paint, var(--map-road-pedestrian, #EDE8D0))"');
     const uTurn = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "u-turn", points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 0 }] }} />);
     expect(uTurn).toContain('data-road-render-point-count=');
     expect(renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "degenerate-corner", points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 }] }} />)).toContain('data-road-render-point-count="3"');
