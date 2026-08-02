@@ -165,7 +165,10 @@ describe("InteractiveMapCanvas", () => {
     const themeControl = screen.getByRole("button", {
       name: "Thème de la carte",
     });
-    expect(navigation.parentElement?.lastElementChild).toBe(themeControl);
+    const themeControlSlot = navigation.parentElement?.querySelector(
+      '[data-map-theme-control-slot="true"]',
+    );
+    expect(themeControlSlot?.firstElementChild).toBe(themeControl);
   });
 
   it("changes road drawing and snap modes with documented keyboard shortcuts", () => {
@@ -3148,7 +3151,7 @@ describe("InteractiveMapCanvas", () => {
       toJSON: () => ({}),
     });
     const objectLayer = screen.getByLabelText("Objets cartographiques");
-    const transformedLayers = objectLayer.querySelector("g[transform]")!;
+    const transformedLayers = objectLayer.querySelector('g[transform*="translate("]')!;
     expect(transformedLayers.innerHTML.indexOf("#166534")).toBeLessThan(
       transformedLayers.innerHTML.indexOf("#7dd3fc"),
     );
@@ -3220,7 +3223,7 @@ describe("InteractiveMapCanvas", () => {
     });
     const layers = screen
       .getByLabelText("Objets cartographiques")
-      .querySelector("g[transform]")!.innerHTML;
+      .querySelector('g[transform*="translate("]')!.innerHTML;
     expect(layers.indexOf("#166534")).toBeLessThan(layers.indexOf("#a16207"));
     expect(layers.indexOf("#a16207")).toBeLessThan(layers.indexOf("#7dd3fc"));
     fireEvent.click(screen.getByRole("button", { name: "Relief" }));
@@ -3246,7 +3249,7 @@ describe("InteractiveMapCanvas", () => {
     expect(
       screen
         .getByLabelText("Objets cartographiques")
-        .querySelector("g[transform]")
+        .querySelector('g[transform*="translate("]')
         ?.lastElementChild?.getAttribute("filter"),
     ).toBe("url(#selected-final-outline)");
     await act(async () =>

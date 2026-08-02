@@ -32,6 +32,11 @@ describe("road presets", () => {
     expect(markup).not.toContain("feTurbulence");
     expect(markup).toContain('id="mapper-road-asphalt-road"');
     expect(markup).toContain('id="mapper-road-gravel-road"');
+    expect(markup.match(/data-road-surface-pattern="gravel"/g)).toHaveLength(4);
+    expect(markup).toContain("<ellipse");
+    expect(markup).toContain('height="3.132"');
+    expect(markup).toContain('transform="scale(.58)"');
+    expect(markup).toContain("var(--map-road-gravel-highlight, #cbd5e1)");
     expect(markup).toContain('id="mapper-road-paved-road"');
     expect(markup).toContain('id="mapper-road-paved-sidewalk"');
     expect(markup).toContain('id="mapper-road-paved-cycle"');
@@ -434,6 +439,8 @@ describe("road presets", () => {
     expect(normal.slice(normal.indexOf('data-road-crosswalk-stripe="true"'))).toContain('stroke-linecap="butt"');
     expect(normal).toContain('data-road-intersection-surface="true"');
     expect(normal).toContain('<polygon data-road-intersection-surface="true"');
+    expect(normal).toContain('data-road-intersection-outline-clearance="true"');
+    expect(normal).toContain('stroke-width="var(--map-road-outline-width, 0px)"');
     expect(normal).toContain('data-road-feature="intersection-paving"');
     expect(normal).toContain('clipPathUnits="userSpaceOnUse"');
     expect(normal).not.toContain('data-road-debug="vehicle"');
@@ -590,6 +597,9 @@ describe("road presets", () => {
     expect(markup.match(/data-road-feature="direction-arrow"/g)).toHaveLength(2);
     expect(markup).toContain('data-road-paving-row-parity=');
     expect(markup).toMatch(/d="[^"]*Q[^"]*" data-road-paving-seam="longitudinal"/);
+    expect(markup).not.toMatch(/-?\d+\.\d{7,}/);
+    const negativeZero = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "negative-zero", points: [{ x: -0, y: -0 }, { x: 10, y: 0 }] }} />);
+    expect(negativeZero).toContain("translate(0 0)");
     const tightCorner = renderToStaticMarkup(<RoadSegmentGraphic road={{ ...road, id: "tight", preset: custom({ sidewalkLeft: true, sidewalkRight: true }), points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }] }} />);
     expect(tightCorner).toContain('data-road-render-point-count="13"');
     expect(tightCorner).toContain('data-road-end-treatment="global-semicircle"');

@@ -102,6 +102,7 @@ export default async function MapPage({ params }: { params: Promise<{ mapId: str
             <MapThemeToggle
               canPersist={canEdit && Boolean(user)}
               initialTheme={mapTheme}
+              key="map-theme-toggle"
               mapId={map.id}
               themes={mapThemes}
             />

@@ -66,6 +66,7 @@ describe("map theme SDK", () => {
     expect(lightStyle["--map-road-outline-width"]).toBe("0px");
     expect(lightStyle["--map-road-urban-surface-filter"]).toBe("none");
     expect(lightStyle["--map-road-urban-surface-paint"]).toBe("var(--map-road-surface)");
+    expect(lightStyle["--map-road-gravel-highlight"]).toBe(mapperLight.roads.outline);
     expect(lightStyle["--map-road-lane-marking-opacity"]).toBe("1");
     expect(lightStyle["--map-road-center-dash"]).toBe(mapperLight.roads.centerDash);
     expect(navigatorLight.roads.motorwaySurface).toBe("#f6c453");

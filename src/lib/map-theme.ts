@@ -205,6 +205,7 @@ export function mapThemeStyle(theme: MapThemeManifest): CSSProperties {
     "--map-road-sidewalk-paving-opacity": sidewalkSurface.pavingOpacity,
     "--map-road-cycle-paving-opacity": cycleSurface.pavingOpacity,
     "--map-road-paving-joint": theme.roads.pavingJoint ?? theme.roads.outline,
+    "--map-road-gravel-highlight": theme.roads.outline,
     "--map-road-lane-marking": theme.roads.laneMarking,
     "--map-road-center-line": theme.roads.centerLine,
     "--map-road-direction-arrow": theme.roads.directionArrow,
