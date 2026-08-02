@@ -37,11 +37,13 @@ describe("application shell", () => {
 
   it("defines metadata, initializes the theme and renders children", () => {
     const markup = renderToStaticMarkup(
-      <RootLayout><span>Contenu de test</span></RootLayout>,
+      <RootLayout>
+        <span>Contenu de test</span>
+      </RootLayout>,
     );
 
     expect(metadata).toEqual({
-      title: "MapperJS",
+      title: "Mapper",
       description: "Un espace de cartographie fictive sans limites.",
     });
     expect(markup).toContain('<html lang="fr">');
@@ -76,7 +78,13 @@ describe("application shell", () => {
   });
 
   it("links administrators to their reserved space", async () => {
-    mocks.requireUser.mockResolvedValue({ id: "user-1", email: "admin@example.com", username: "admin", admin: true, theme: "SYSTEM" });
+    mocks.requireUser.mockResolvedValue({
+      id: "user-1",
+      email: "admin@example.com",
+      username: "admin",
+      admin: true,
+      theme: "SYSTEM",
+    });
     const markup = renderToStaticMarkup(await WorkspacePage());
     expect(markup).toContain("Administration");
     expect(markup).toContain('href="/admin"');
@@ -125,33 +133,58 @@ describe("application shell", () => {
   });
 
   it("uses the singular map count", async () => {
-    mocks.listUserMaps.mockResolvedValue([{
-      id: "owned", name: "Unique", description: "Carte", visibility: "PUBLIC",
-      creatorId: "user-1", creator: { id: "user-1", username: "alice" }, invitations: [],
-    }]);
+    mocks.listUserMaps.mockResolvedValue([
+      {
+        id: "owned",
+        name: "Unique",
+        description: "Carte",
+        visibility: "PUBLIC",
+        creatorId: "user-1",
+        creator: { id: "user-1", username: "alice" },
+        invitations: [],
+      },
+    ]);
     expect(renderToStaticMarkup(await WorkspacePage())).toContain("1 carte");
   });
 
   it("opens the editor for an owned map selected from the catalogue", async () => {
-    mocks.listUserMaps.mockResolvedValue([{
-      id: "owned", name: "À modifier", description: "Texte", visibility: "PRIVATE",
-      creatorId: "user-1", creator: { id: "user-1", username: "alice" }, invitations: [],
-    }]);
-    const markup = renderToStaticMarkup(await WorkspacePage({
-      searchParams: Promise.resolve({ edit: "owned" }),
-    }));
+    mocks.listUserMaps.mockResolvedValue([
+      {
+        id: "owned",
+        name: "À modifier",
+        description: "Texte",
+        visibility: "PRIVATE",
+        creatorId: "user-1",
+        creator: { id: "user-1", username: "alice" },
+        invitations: [],
+      },
+    ]);
+    const markup = renderToStaticMarkup(
+      await WorkspacePage({
+        searchParams: Promise.resolve({ edit: "owned" }),
+      }),
+    );
     expect(markup).toContain("Modifier la carte");
     expect(markup).toContain("Supprimer");
   });
 
   it("does not open the editor for a shared map", async () => {
-    mocks.listUserMaps.mockResolvedValue([{
-      id: "shared", name: "Partagée", description: "Texte", visibility: "PRIVATE",
-      creatorId: "user-2", creator: { id: "user-2", username: "bob" }, invitations: [{ role: "EDITOR" }],
-    }]);
-    const markup = renderToStaticMarkup(await WorkspacePage({
-      searchParams: Promise.resolve({ edit: "shared" }),
-    }));
+    mocks.listUserMaps.mockResolvedValue([
+      {
+        id: "shared",
+        name: "Partagée",
+        description: "Texte",
+        visibility: "PRIVATE",
+        creatorId: "user-2",
+        creator: { id: "user-2", username: "bob" },
+        invitations: [{ role: "EDITOR" }],
+      },
+    ]);
+    const markup = renderToStaticMarkup(
+      await WorkspacePage({
+        searchParams: Promise.resolve({ edit: "shared" }),
+      }),
+    );
     expect(markup).toContain("Nouvelle carte");
     expect(markup).not.toContain("Modifier la carte");
   });

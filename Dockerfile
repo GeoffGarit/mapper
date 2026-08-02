@@ -9,7 +9,7 @@ COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 RUN npm ci \
-  && cp package-lock.json node_modules/.mapperjs-package-lock.json
+  && cp package-lock.json node_modules/.mapper-package-lock.json
 
 FROM base AS development
 ENV NODE_ENV=development

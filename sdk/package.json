@@ -1,0 +1,12 @@
+{
+  "name": "@mapper/map-theme-sdk",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "peerDependencies": {
+    "zod": "^4.0.0"
+  }
+}

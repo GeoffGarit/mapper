@@ -1,20 +1,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ requireAdmin: vi.fn(), listUsers: vi.fn(), listMaps: vi.fn(), listRoadPresets: vi.fn() }));
+const mocks = vi.hoisted(() => ({ requireAdmin: vi.fn(), listUsers: vi.fn(), listMaps: vi.fn(), listRoadPresets: vi.fn(), listMapThemes: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("@/lib/admin", () => ({ listAdminUsers: mocks.listUsers, listAdminMaps: mocks.listMaps }));
 vi.mock("@/lib/default-road-presets", () => ({ listDefaultRoadPresets: mocks.listRoadPresets }));
+vi.mock("@/lib/map-themes", () => ({ listMapThemes: mocks.listMapThemes }));
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => <span>Thème</span> }));
 vi.mock("@/components/admin-user-card", () => ({ AdminUserCard: ({ user }: { user: { username: string; current: boolean } }) => <span data-current={user.current}>{user.username}</span> }));
 vi.mock("@/components/admin-map-card", () => ({ AdminMapCard: ({ map }: { map: { name: string; visibility: string } }) => <span data-visibility={map.visibility}>{map.name}</span> }));
 vi.mock("@/components/admin-road-preset-manager", () => ({ AdminRoadPresetManager: ({ initialPresets }: { initialPresets: { name: string }[] }) => <span data-road-presets={initialPresets.length}>{initialPresets[0]?.name}</span> }));
+vi.mock("@/components/admin-map-theme-manager", () => ({ AdminMapThemeManager: ({ initialThemes }: { initialThemes: { name: string }[] }) => <span data-map-themes={initialThemes.length}>{initialThemes[0]?.name}</span> }));
 
 import AdminLayout from "@/app/admin/layout";
 import AdminPage from "@/app/admin/page";
 import AdminMapsPage from "@/app/admin/maps/page";
 import AdminRoadPresetsPage from "@/app/admin/road-presets/page";
 import AdminUsersPage from "@/app/admin/users/page";
+import AdminMapThemesPage from "@/app/admin/map-themes/page";
 
 describe("admin pages", () => {
   beforeEach(() => {
@@ -22,6 +25,7 @@ describe("admin pages", () => {
     mocks.listUsers.mockResolvedValue([]);
     mocks.listMaps.mockResolvedValue([]);
     mocks.listRoadPresets.mockResolvedValue([]);
+    mocks.listMapThemes.mockResolvedValue([]);
   });
 
   it("renders a shared administration shell and navigation", async () => {
@@ -32,6 +36,7 @@ describe("admin pages", () => {
     expect(markup).toContain('href="/admin/users"');
     expect(markup).toContain('href="/admin/maps"');
     expect(markup).toContain('href="/admin/road-presets"');
+    expect(markup).toContain('href="/admin/map-themes"');
     expect(markup).toContain("Retour à mon espace");
   });
 
@@ -42,11 +47,13 @@ describe("admin pages", () => {
     expect(markup).toContain("Utilisateurs");
     expect(markup).toContain("Cartes");
     expect(markup).toContain("Presets routiers");
+    expect(markup).toContain("Thèmes de carte");
     expect(markup).not.toContain("Utilisateurs enregistrés");
     expect(markup).not.toContain("Cartes de la plateforme");
     expect(mocks.listUsers).not.toHaveBeenCalled();
     expect(mocks.listMaps).not.toHaveBeenCalled();
     expect(mocks.listRoadPresets).not.toHaveBeenCalled();
+    expect(mocks.listMapThemes).not.toHaveBeenCalled();
   });
 
   it("lists users on their dedicated page", async () => {
@@ -84,5 +91,12 @@ describe("admin pages", () => {
     const markup = renderToStaticMarkup(await AdminRoadPresetsPage());
     expect(markup).toContain('data-road-presets="1"');
     expect(markup).toContain("Rue globale");
+  });
+
+  it("loads map themes on their dedicated page", async () => {
+    mocks.listMapThemes.mockResolvedValue([{ name: "Mapper clair" }]);
+    const markup = renderToStaticMarkup(await AdminMapThemesPage());
+    expect(markup).toContain('data-map-themes="1"');
+    expect(markup).toContain("Mapper clair");
   });
 });

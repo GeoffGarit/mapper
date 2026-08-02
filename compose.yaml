@@ -1,4 +1,4 @@
-name: mapperjs
+name: mapper
 
 services:
   app:
@@ -6,7 +6,7 @@ services:
       context: .
       target: development
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mapperjs}:${POSTGRES_PASSWORD:-mapperjs}@database:5432/${POSTGRES_DB:-mapperjs}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mapper}:${POSTGRES_PASSWORD:-mapper}@database:5432/${POSTGRES_DB:-mapper}
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
     ports:
@@ -26,9 +26,9 @@ services:
     restart: unless-stopped
     shm_size: 128mb
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-mapperjs}
-      POSTGRES_USER: ${POSTGRES_USER:-mapperjs}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mapperjs}
+      POSTGRES_DB: ${POSTGRES_DB:-mapper}
+      POSTGRES_USER: ${POSTGRES_USER:-mapper}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mapper}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:

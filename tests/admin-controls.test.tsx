@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   createRoadPreset: vi.fn(),
   updateRoadPreset: vi.fn(),
   deleteRoadPreset: vi.fn(),
+  importMapTheme: vi.fn(),
+  deleteMapTheme: vi.fn(),
 }));
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
@@ -26,12 +28,16 @@ vi.mock("@/app/actions/admin", () => ({
   createAdminRoadPresetAction: mocks.createRoadPreset,
   updateAdminRoadPresetAction: mocks.updateRoadPreset,
   deleteAdminRoadPresetAction: mocks.deleteRoadPreset,
+  importAdminMapThemeAction: mocks.importMapTheme,
+  deleteAdminMapThemeAction: mocks.deleteMapTheme,
 }));
 
+import { AdminMapThemeManager } from "@/components/admin-map-theme-manager";
 import { AdminMapCard } from "@/components/admin-map-card";
 import { AdminRoadPresetManager } from "@/components/admin-road-preset-manager";
 import { AdminUserCard } from "@/components/admin-user-card";
 import type { RoadPresetData } from "@/lib/road-presets";
+import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
 
 const user = { id: "user-1", email: "alice@example.com", username: "alice", admin: false, createdAt: "2 juil. 2026", mapCount: 2, sessionCount: 1, current: false };
 const map = { id: "map-1", name: "Eldoria", description: "Ancien monde", visibility: "PUBLIC" as const, creatorUsername: "alice", creatorEmail: "alice@example.com", updatedAt: "3 juil. 2026", invitationCount: 2 };
@@ -49,6 +55,8 @@ describe("admin controls", () => {
     mocks.createRoadPreset.mockReset();
     mocks.updateRoadPreset.mockReset();
     mocks.deleteRoadPreset.mockReset();
+    mocks.importMapTheme.mockReset();
+    mocks.deleteMapTheme.mockReset();
     vi.stubGlobal("confirm", vi.fn(() => true));
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -188,5 +196,44 @@ describe("admin controls", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Suppression refusée"));
     fireEvent.click(screen.getAllByRole("button", { name: "Supprimer" })[0]);
     await waitFor(() => expect(screen.queryByText("Chemin")).toBeNull());
+  });
+
+  it("previews and imports SDK map themes", async () => {
+    const custom = { ...BUILT_IN_MAP_THEMES[0], id: "studio-light", name: "Studio clair", author: undefined };
+    mocks.importMapTheme.mockResolvedValue({ error: null, theme: custom });
+    render(<AdminMapThemeManager initialThemes={[{ ...BUILT_IN_MAP_THEMES[0], builtIn: true }, { ...BUILT_IN_MAP_THEMES[1], builtIn: true }]} />);
+    expect(screen.getByText("Mapper clair")).toBeTruthy();
+    expect(screen.getByLabelText("Aperçu du thème Mapper clair")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Importer le thème" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Manifeste JSON"), { target: { value: JSON.stringify(custom) } });
+    fireEvent.click(screen.getByRole("button", { name: "Importer le thème" }));
+    await waitFor(() => expect(screen.getByText("Studio clair")).toBeTruthy());
+    expect(mocks.importMapTheme).toHaveBeenCalledWith(JSON.stringify(custom));
+    expect(screen.getByText("Tiers · auteur inconnu")).toBeTruthy();
+    expect(screen.getByText("Sombre")).toBeTruthy();
+  });
+
+  it("reads theme files and displays import errors", async () => {
+    mocks.importMapTheme.mockResolvedValue({ error: "Manifeste invalide", theme: null });
+    render(<AdminMapThemeManager initialThemes={[]} />);
+    const input = screen.getByLabelText("Fichier de thème");
+    fireEvent.change(input, { target: { files: [] } });
+    fireEvent.change(input, { target: { files: [{ text: () => Promise.resolve("{}") }] } });
+    await waitFor(() => expect((screen.getByLabelText("Manifeste JSON") as HTMLTextAreaElement).value).toBe("{}"));
+    fireEvent.click(screen.getByRole("button", { name: "Importer le thème" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Manifeste invalide"));
+  });
+
+  it("deletes only confirmed custom themes and reports failures", async () => {
+    const custom = { ...BUILT_IN_MAP_THEMES[0], id: "custom-light", name: "Custom clair", builtIn: false };
+    mocks.deleteMapTheme.mockResolvedValueOnce({ error: "Thème utilisé" }).mockResolvedValueOnce({ error: null });
+    render(<AdminMapThemeManager initialThemes={[{ ...BUILT_IN_MAP_THEMES[0], builtIn: true }, custom]} />);
+    vi.mocked(confirm).mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+    expect(mocks.deleteMapTheme).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Thème utilisé"));
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(screen.queryByText("Custom clair")).toBeNull());
   });
 });

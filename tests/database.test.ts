@@ -27,7 +27,7 @@ describe("getDatabase", () => {
     clearDatabaseCache();
     vi.stubEnv(
       "DATABASE_URL",
-      "postgresql://mapperjs:mapperjs@database:5432/mapperjs",
+      "postgresql://mapper:mapper@database:5432/mapper",
     );
     vi.stubEnv("NODE_ENV", "test");
   });
@@ -45,7 +45,7 @@ describe("getDatabase", () => {
     expect(secondClient).toBe(firstClient);
     expect(mocks.PrismaPg).toHaveBeenCalledOnce();
     expect(mocks.PrismaPg).toHaveBeenCalledWith({
-      connectionString: "postgresql://mapperjs:mapperjs@database:5432/mapperjs",
+      connectionString: "postgresql://mapper:mapper@database:5432/mapper",
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 20_000,
       max: 10,

@@ -6,10 +6,13 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
 import { asDefaultRoadPreset } from "@/lib/default-road-presets";
+import { findBuiltInMapTheme } from "@/lib/map-theme";
+import { mapThemeManifestSchema, type MapThemeManifest } from "@/lib/map-theme-sdk";
 import { ROAD_MEDIAN_TYPES, ROAD_PRESET_CATEGORIES, type RoadPresetData, type RoadPresetInput } from "@/lib/road-presets";
 
 export type AdminActionState = { error: string | null; success: string | null };
 export type AdminRoadPresetResult = { error: string | null; preset: RoadPresetData | null };
+export type AdminMapThemeResult = { error: string | null; theme: MapThemeManifest | null };
 
 const userSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -46,6 +49,65 @@ function revalidateRoadPresetPaths() {
   revalidatePath("/admin");
   revalidatePath("/admin/road-presets");
   revalidatePath("/maps/[mapId]", "page");
+}
+
+function revalidateMapThemePaths() {
+  revalidatePath("/admin");
+  revalidatePath("/admin/map-themes");
+  revalidatePath("/maps/[mapId]", "page");
+}
+
+export async function importAdminMapThemeAction(rawManifest: string): Promise<AdminMapThemeResult> {
+  await requireAdmin();
+  let input: unknown;
+  try {
+    input = JSON.parse(rawManifest);
+  } catch {
+    return { error: "Le fichier n’est pas un JSON valide.", theme: null };
+  }
+  const result = mapThemeManifestSchema.safeParse(input);
+  if (!result.success) {
+    return { error: "Le manifeste ne respecte pas le SDK de thèmes v1.", theme: null };
+  }
+  if (findBuiltInMapTheme(result.data.id)) {
+    return { error: "Cet identifiant est réservé à un thème intégré.", theme: null };
+  }
+  try {
+    await getDatabase().mapThemeDefinition.create({
+      data: {
+        id: result.data.id,
+        name: result.data.name,
+        description: result.data.description,
+        mode: result.data.mode,
+        manifest: result.data,
+        builtIn: false,
+      },
+    });
+  } catch {
+    return { error: "Un thème utilise déjà cet identifiant.", theme: null };
+  }
+  revalidateMapThemePaths();
+  return { error: null, theme: result.data };
+}
+
+export async function deleteAdminMapThemeAction(id: string): Promise<{ error: string | null }> {
+  await requireAdmin();
+  const theme = await getDatabase().mapThemeDefinition.findUnique({
+    where: { id },
+    select: {
+      builtIn: true,
+      _count: { select: { defaultMaps: true, preferences: true } },
+    },
+  });
+  if (!theme || theme.builtIn) {
+    return { error: "Ce thème ne peut pas être supprimé." };
+  }
+  if (theme._count.defaultMaps > 0 || theme._count.preferences > 0) {
+    return { error: "Ce thème est encore utilisé par une carte." };
+  }
+  await getDatabase().mapThemeDefinition.delete({ where: { id } });
+  revalidateMapThemePaths();
+  return { error: null };
 }
 
 export async function createAdminRoadPresetAction(input: RoadPresetInput): Promise<AdminRoadPresetResult> {

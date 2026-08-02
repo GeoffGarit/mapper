@@ -38,7 +38,7 @@ describe("map forms", () => {
     expect((screen.getByLabelText("Confidentialité") as HTMLSelectElement).value).toBe("PRIVATE");
     expect(screen.getByRole("button", { name: "Créer la carte" })).toBeTruthy();
     fireEvent.submit(container.querySelector("form")!);
-    expect((container.querySelector('input[name="defaultTheme"]') as HTMLInputElement).value).toBe("LIGHT");
+    expect((container.querySelector('input[name="defaultThemeId"]') as HTMLInputElement).value).toBe("mapper-light");
   });
 
   it("renders creation errors and pending state", () => {
@@ -54,7 +54,7 @@ describe("map forms", () => {
     const { container } = render(<CreateMapForm />);
     const creationForm = container.querySelector("form")!;
     fireEvent.submit(creationForm);
-    expect((container.querySelector('input[name="defaultTheme"]') as HTMLInputElement).value).toBe("DARK");
+    expect((container.querySelector('input[name="defaultThemeId"]') as HTMLInputElement).value).toBe("mapper-dark");
   });
 
   it("renders invitation roles", () => {

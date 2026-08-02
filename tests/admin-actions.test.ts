@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   findDefaultRoadPresetDuplicate: vi.fn(),
   countRoadPresets: vi.fn(),
   deleteRoadPresets: vi.fn(),
+  createMapTheme: vi.fn(),
+  findMapTheme: vi.fn(),
+  deleteMapTheme: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -23,9 +26,11 @@ vi.mock("@/lib/database", () => ({ getDatabase: () => ({
   mapDocument: { updateMany: mocks.updateMaps, deleteMany: mocks.deleteMaps },
   roadPreset: { create: mocks.createRoadPreset, update: mocks.updateRoadPreset, deleteMany: mocks.deleteRoadPresetDefinition },
   defaultRoadPreset: { findUnique: mocks.findDefaultRoadPreset, findFirst: mocks.findDefaultRoadPresetDuplicate, count: mocks.countRoadPresets, deleteMany: mocks.deleteRoadPresets },
+  mapThemeDefinition: { create: mocks.createMapTheme, findUnique: mocks.findMapTheme, delete: mocks.deleteMapTheme },
 }) }));
 
-import { createAdminRoadPresetAction, deleteAdminMapAction, deleteAdminRoadPresetAction, deleteAdminUserAction, updateAdminMapVisibilityAction, updateAdminRoadPresetAction, updateAdminUserAction } from "@/app/actions/admin";
+import { createAdminRoadPresetAction, deleteAdminMapAction, deleteAdminMapThemeAction, deleteAdminRoadPresetAction, deleteAdminUserAction, importAdminMapThemeAction, updateAdminMapVisibilityAction, updateAdminRoadPresetAction, updateAdminUserAction } from "@/app/actions/admin";
+import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
 import type { RoadPresetInput } from "@/lib/road-presets";
 
 const state = { error: null, success: null };
@@ -64,6 +69,9 @@ describe("admin actions", () => {
     mocks.findDefaultRoadPresetDuplicate.mockResolvedValue(null);
     mocks.countRoadPresets.mockResolvedValue(2);
     mocks.deleteRoadPresets.mockResolvedValue({ count: 1 });
+    mocks.createMapTheme.mockResolvedValue({});
+    mocks.findMapTheme.mockResolvedValue({ builtIn: false, _count: { defaultMaps: 0, preferences: 0 } });
+    mocks.deleteMapTheme.mockResolvedValue({});
   });
 
   it("validates, normalizes and updates users", async () => {
@@ -142,5 +150,40 @@ describe("admin actions", () => {
     await expect(deleteAdminRoadPresetAction("preset-1")).resolves.toEqual({ error: null });
     expect(mocks.deleteRoadPresets).toHaveBeenLastCalledWith({ where: { presetId: "preset-1" } });
     expect(mocks.deleteRoadPresetDefinition).toHaveBeenCalledWith({ where: { id: "preset-1", defaultSelection: null, mapSelections: { none: {} } } });
+  });
+
+  it("validates and imports SDK map themes", async () => {
+    const customTheme = { ...BUILT_IN_MAP_THEMES[0], id: "studio-light", name: "Studio clair" };
+    await expect(importAdminMapThemeAction("{")).resolves.toEqual({ error: "Le fichier n’est pas un JSON valide.", theme: null });
+    await expect(importAdminMapThemeAction("{}")).resolves.toEqual({ error: "Le manifeste ne respecte pas le SDK de thèmes v1.", theme: null });
+    await expect(importAdminMapThemeAction(JSON.stringify(BUILT_IN_MAP_THEMES[0]))).resolves.toEqual({ error: "Cet identifiant est réservé à un thème intégré.", theme: null });
+    await expect(importAdminMapThemeAction(JSON.stringify(customTheme))).resolves.toEqual({ error: null, theme: customTheme });
+    expect(mocks.createMapTheme).toHaveBeenCalledWith({
+      data: {
+        id: "studio-light",
+        name: "Studio clair",
+        description: customTheme.description,
+        mode: "LIGHT",
+        manifest: customTheme,
+        builtIn: false,
+      },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/map-themes");
+
+    mocks.createMapTheme.mockRejectedValueOnce(new Error("duplicate"));
+    await expect(importAdminMapThemeAction(JSON.stringify(customTheme))).resolves.toEqual({ error: "Un thème utilise déjà cet identifiant.", theme: null });
+  });
+
+  it("protects integrated and used themes when deleting", async () => {
+    mocks.findMapTheme.mockResolvedValueOnce(null);
+    await expect(deleteAdminMapThemeAction("missing")).resolves.toEqual({ error: "Ce thème ne peut pas être supprimé." });
+    mocks.findMapTheme.mockResolvedValueOnce({ builtIn: true, _count: { defaultMaps: 0, preferences: 0 } });
+    await expect(deleteAdminMapThemeAction("mapper-light")).resolves.toEqual({ error: "Ce thème ne peut pas être supprimé." });
+    mocks.findMapTheme.mockResolvedValueOnce({ builtIn: false, _count: { defaultMaps: 1, preferences: 0 } });
+    await expect(deleteAdminMapThemeAction("used-default")).resolves.toEqual({ error: "Ce thème est encore utilisé par une carte." });
+    mocks.findMapTheme.mockResolvedValueOnce({ builtIn: false, _count: { defaultMaps: 0, preferences: 1 } });
+    await expect(deleteAdminMapThemeAction("used-preference")).resolves.toEqual({ error: "Ce thème est encore utilisé par une carte." });
+    await expect(deleteAdminMapThemeAction("custom")).resolves.toEqual({ error: null });
+    expect(mocks.deleteMapTheme).toHaveBeenCalledWith({ where: { id: "custom" } });
   });
 });

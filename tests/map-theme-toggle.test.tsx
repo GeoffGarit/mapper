@@ -12,6 +12,12 @@ vi.mock("@/app/actions/maps", () => ({
 }));
 
 import { MapThemeToggle } from "@/components/map-theme-toggle";
+import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+
+const [lightTheme, darkTheme, interstateTheme] = BUILT_IN_MAP_THEMES;
+const navigatorTheme = BUILT_IN_MAP_THEMES[8];
+const legacyTheme = { ...lightTheme, id: "legacy-light", name: "Legacy clair", topography: undefined };
+const themes = [lightTheme, darkTheme, interstateTheme, navigatorTheme, legacyTheme];
 
 describe("MapThemeToggle", () => {
   beforeEach(() => {
@@ -20,52 +26,68 @@ describe("MapThemeToggle", () => {
 
   afterEach(cleanup);
 
-  it("changes the canvas theme locally for a reader", () => {
+  function choose(name: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Choisir le thème de la carte" }));
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(name) }));
+  }
+
+  it("changes the complete canvas theme locally for a reader", () => {
     render(
       <>
-        <MapThemeToggle initialTheme="LIGHT" mapId="map-1" />
-        <div data-map-theme="LIGHT" id="map-theme-map-1" />
+        <MapThemeToggle initialTheme={lightTheme} mapId="map-1" themes={themes} />
+        <div data-map-theme="mapper-light" id="map-theme-map-1" />
       </>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Passer la carte en thème sombre" }));
-    expect(document.getElementById("map-theme-map-1")?.dataset.mapTheme).toBe("DARK");
-    expect(screen.getByRole("button", { name: "Passer la carte en thème clair" })).toBeTruthy();
+    choose("Mapper sombre");
+    const scope = document.getElementById("map-theme-map-1")!;
+    expect(scope.dataset.mapTheme).toBe("mapper-dark");
+    expect(scope.dataset.mapThemeMode).toBe("DARK");
+    expect(scope.style.getPropertyValue("--map-road-surface")).toBe(darkTheme.roads.surface);
+    expect(scope.style.colorScheme).toBe("dark");
     expect(mocks.updateMapThemeAction).not.toHaveBeenCalled();
   });
 
-  it("works even when the map scope is no longer mounted", () => {
-    render(<MapThemeToggle initialTheme="DARK" mapId="missing" />);
-    fireEvent.click(screen.getByRole("button", { name: "Passer la carte en thème clair" }));
-    expect(screen.getByRole("button", { name: "Passer la carte en thème sombre" })).toBeTruthy();
+  it("toggles the catalogue and works without a mounted map scope", () => {
+    render(<MapThemeToggle initialTheme={darkTheme} mapId="missing" themes={themes} />);
+    const selector = screen.getByRole("button", { name: "Choisir le thème de la carte" });
+    fireEvent.click(selector);
+    expect(selector.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(selector);
+    expect(selector.getAttribute("aria-expanded")).toBe("false");
+    choose("Mapper clair");
   });
 
   it("persists an editor preference", async () => {
     render(
       <>
-        <MapThemeToggle canPersist initialTheme="LIGHT" mapId="map-1" />
-        <div data-map-theme="LIGHT" id="map-theme-map-1" />
+        <MapThemeToggle canPersist initialTheme={lightTheme} mapId="map-1" themes={themes} />
+        <div data-map-theme="mapper-light" id="map-theme-map-1" />
       </>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Passer la carte en thème sombre" }));
-    await waitFor(() => expect(mocks.updateMapThemeAction).toHaveBeenCalledWith("map-1", "DARK"));
-    expect(document.getElementById("map-theme-map-1")?.dataset.mapTheme).toBe("DARK");
+    choose("Interstate clair");
+    await waitFor(() => expect(mocks.updateMapThemeAction).toHaveBeenCalledWith("map-1", "interstate-light"));
+    const scope = document.getElementById("map-theme-map-1")!;
+    expect(scope.dataset.mapTheme).toBe("interstate-light");
+    expect(scope.style.getPropertyValue("--canvas")).toBe(lightTheme.canvas.canvas);
+    expect(scope.style.getPropertyValue("--canvas")).not.toBe(interstateTheme.canvas.canvas);
+    expect(scope.style.getPropertyValue("--map-forest")).toBe(interstateTheme.topography?.forest);
   });
 
   it("restores the previous theme when persistence is rejected", async () => {
     mocks.updateMapThemeAction.mockResolvedValueOnce(false);
     render(
       <>
-        <MapThemeToggle canPersist initialTheme="DARK" mapId="map-1" />
-        <div data-map-theme="DARK" id="map-theme-map-1" />
+        <MapThemeToggle canPersist initialTheme={darkTheme} mapId="map-1" themes={themes} />
+        <div data-map-theme="mapper-dark" id="map-theme-map-1" />
       </>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Passer la carte en thème clair" }));
+    choose("Mapper clair");
     await waitFor(() => {
-      expect(document.getElementById("map-theme-map-1")?.dataset.mapTheme).toBe("DARK");
+      expect(document.getElementById("map-theme-map-1")?.dataset.mapTheme).toBe("mapper-dark");
     });
-    expect(screen.getByRole("button", { name: "Passer la carte en thème clair" })).toBeTruthy();
+    expect(document.getElementById("map-theme-map-1")?.dataset.mapThemeMode).toBe("DARK");
   });
 });
