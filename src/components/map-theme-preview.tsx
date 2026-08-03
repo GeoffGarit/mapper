@@ -1,5 +1,4 @@
-import { RoadSegmentGraphic, RoadThemeDefs } from "@mapper/map-renderer";
-import { mapThemeStyle, type MapTheme } from "@/lib/map-theme";
+import { mapThemeStyle, RoadSegmentGraphic, RoadThemeDefs, type MapTheme } from "@mapper/map-renderer";
 import type { RoadPresetData } from "@/lib/road-presets";
 
 const previewPreset: RoadPresetData = {
@@ -48,8 +47,8 @@ export function MapThemePreview({
       data-map-theme-mode={theme.mode}
       style={{
         ...mapThemeStyle(theme),
-        backgroundColor: "var(--canvas)",
-        backgroundImage: "linear-gradient(var(--grid-color) 1px, transparent 1px), linear-gradient(90deg, var(--grid-color) 1px, transparent 1px)",
+        backgroundColor: "var(--map-canvas)",
+        backgroundImage: "linear-gradient(var(--map-grid) 1px, transparent 1px), linear-gradient(90deg, var(--map-grid) 1px, transparent 1px)",
         backgroundSize: "20px 20px",
       }}
     >

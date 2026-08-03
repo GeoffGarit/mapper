@@ -4,7 +4,7 @@ import {
   findBuiltInMapTheme,
   mapThemeFromRecord,
   type MapTheme,
-} from "@/lib/map-theme";
+} from "@mapper/map-renderer";
 
 export type ManagedMapTheme = MapTheme & {
   builtIn: boolean;

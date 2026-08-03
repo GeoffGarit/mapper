@@ -117,5 +117,10 @@ JSON est versionné et ne dépend ni de Next.js, ni de Prisma, ni des actions de
 l’éditeur. Cette frontière prépare son extraction ultérieure dans un package npm
 réutilisable par d’autres applications.
 
+Le catalogue intégré et l’application visuelle des thèmes passent également
+par cette façade. Leurs variables `--map-*` sont isolées sur la couche de rendu,
+de sorte que les outils et panneaux de Mapper restent pilotés par le thème de
+l’interface.
+
 L’architecture et la procédure d’extraction sont décrites dans
 [`docs/map-renderer-architecture.md`](docs/map-renderer-architecture.md).

@@ -22,7 +22,7 @@ vi.mock("@/lib/maps", async (importOriginal) => ({
 
 import LibraryPage from "@/app/library/page";
 import MapPage from "@/app/maps/[mapId]/page";
-import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 
 const map = {
   id: "map-1",

@@ -30,7 +30,7 @@ vi.mock("@/lib/database", () => ({ getDatabase: () => ({
 }) }));
 
 import { createAdminRoadPresetAction, deleteAdminMapAction, deleteAdminMapThemeAction, deleteAdminRoadPresetAction, deleteAdminUserAction, importAdminMapThemeAction, updateAdminMapVisibilityAction, updateAdminRoadPresetAction, updateAdminUserAction } from "@/app/actions/admin";
-import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 import type { RoadPresetInput } from "@/lib/road-presets";
 
 const state = { error: null, success: null };

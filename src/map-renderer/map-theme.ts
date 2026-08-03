@@ -4,7 +4,7 @@ import {
   createMapThemeManifest,
   isMapThemeManifest,
   type MapThemeManifest,
-} from "@/lib/map-theme-sdk";
+} from "@mapper/map-theme-sdk";
 
 type ThemeOverrides = {
   canvas: Partial<MapThemeManifest["canvas"]>;
@@ -12,7 +12,7 @@ type ThemeOverrides = {
   roads: Partial<MapThemeManifest["roads"]>;
 };
 
-const MAPPER_LIGHT_CHROME: MapThemeManifest["canvas"] = {
+const MAPPER_LIGHT_CANVAS: MapThemeManifest["canvas"] = {
   canvas: "#f1edff",
   surface: "#fcfaff",
   ink: "#211333",
@@ -23,7 +23,7 @@ const MAPPER_LIGHT_CHROME: MapThemeManifest["canvas"] = {
   grid: "#4c1d951a",
 };
 
-const MAPPER_DARK_CHROME: MapThemeManifest["canvas"] = {
+const MAPPER_DARK_CANVAS: MapThemeManifest["canvas"] = {
   canvas: "#0d0418",
   surface: "#160923",
   ink: "#f8f5ff",
@@ -42,7 +42,7 @@ const mapperLight = createMapThemeManifest({
   mode: "LIGHT",
   author: "Mapper",
   license: "MIT",
-  canvas: MAPPER_LIGHT_CHROME,
+  canvas: MAPPER_LIGHT_CANVAS,
   topography: {
     forest: "#166534",
     forestOutline: "#052e16",
@@ -93,7 +93,7 @@ function variant(
 export const BUILT_IN_MAP_THEMES: MapThemeManifest[] = [
   mapperLight,
   variant("mapper-dark", "Mapper sombre", "Le rendu sombre historique de Mapper.", "DARK", {
-    canvas: MAPPER_DARK_CHROME,
+    canvas: MAPPER_DARK_CANVAS,
     roads: {},
   }),
   variant("interstate-light", "Interstate clair", "Signalétique et marquages inspirés du réseau routier nord-américain.", "LIGHT", {
@@ -105,19 +105,19 @@ export const BUILT_IN_MAP_THEMES: MapThemeManifest[] = [
     roads: { surface: "#343a40", pedestrianSurface: "#b8b1a3", sidewalk: "#b8b1a3", cycleTrack: "#277a53", laneMarking: "#fffdf0", centerLine: "#ffd447", directionArrow: "#fffdf0", outline: "#778087", medianGrass: "#47662f", medianPlanted: "#285533", medianPaved: "#6e675e", laneDash: "7 5", centerDash: "12 3" },
   }),
   variant("continental-50-light", "Continental 50 clair", "Cartographie routière européenne du milieu du XXe siècle.", "LIGHT", {
-    canvas: MAPPER_LIGHT_CHROME,
+    canvas: MAPPER_LIGHT_CANVAS,
     roads: { surface: "#555d63", surfaceEffect: "NONE", urbanSurfaceEffect: "ASPHALT", ruralSurfaceEffect: "ASPHALT", pedestrianSurfaceEffect: "NONE", sidewalkSurfaceEffect: "NONE", cycleTrackSurfaceEffect: "ASPHALT", pavingJoint: "#343a3f", pedestrianSurface: "#d9dee2", sidewalk: "#b9c2c8", cycleTrack: "#568b70", laneMarking: "#f5f7f6", centerLine: "#f5f7f6", directionArrow: "#edf1ef", outline: "#7b858c", outlineWidth: 0.45, medianGrass: "#4d7c0f", medianPlanted: "#166534", medianPaved: "#747d83", barrierOuter: "#354047", barrierInner: "#d8dee2", barrierStripe: "#65717a", laneDash: "10 6", centerDash: "15 5" },
   }),
   variant("continental-50-dark", "Continental 50 sombre", "Routes européennes des années 1950 sur le socle Mapper sombre.", "DARK", {
-    canvas: MAPPER_DARK_CHROME,
+    canvas: MAPPER_DARK_CANVAS,
     roads: { surface: "#414a50", surfaceEffect: "NONE", urbanSurfaceEffect: "ASPHALT", ruralSurfaceEffect: "ASPHALT", pedestrianSurfaceEffect: "NONE", sidewalkSurfaceEffect: "NONE", cycleTrackSurfaceEffect: "ASPHALT", pavingJoint: "#262c30", pedestrianSurface: "#747e85", sidewalk: "#5e6970", cycleTrack: "#47765e", laneMarking: "#f0f4f2", centerLine: "#f0f4f2", directionArrow: "#e5ebe8", outline: "#71808a", outlineWidth: 0.45, medianGrass: "#4d7c0f", medianPlanted: "#166534", medianPaved: "#616b71", barrierOuter: "#273138", barrierInner: "#cbd3d8", barrierStripe: "#5d6972", laneDash: "10 6", centerDash: "15 5" },
   }),
   variant("heritage-light", "Héritage clair", "Routes européennes d’avant 1930, surfaces pavées et marquages rares.", "LIGHT", {
-    canvas: MAPPER_LIGHT_CHROME,
+    canvas: MAPPER_LIGHT_CANVAS,
     roads: { surface: "#626b72", surfaceEffect: "NONE", urbanSurfaceEffect: "PAVED", ruralSurfaceEffect: "GRAVEL", pedestrianSurfaceEffect: "PAVED", sidewalkSurfaceEffect: "NONE", cycleTrackSurfaceEffect: "GRAVEL", pavingJoint: "#3f474d", pedestrianSurface: "#d5dade", sidewalk: "#c6cdd2", cycleTrack: "#668a78", laneMarking: "#f3f5f24d", centerLine: "#f3f5f280", directionArrow: "#f3f5f266", outline: "#818c94", outlineWidth: 0.6, medianGrass: "#4d7c0f", medianPlanted: "#166534", medianPaved: "#7b858c", barrierOuter: "#3c474e", barrierInner: "#d5dce0", barrierStripe: "#6c7880", laneDash: "3 14", centerDash: "5 12" },
   }),
   variant("heritage-dark", "Héritage sombre", "Routes européennes d’avant 1930 sur le socle Mapper sombre.", "DARK", {
-    canvas: MAPPER_DARK_CHROME,
+    canvas: MAPPER_DARK_CANVAS,
     roads: { surface: "#485259", surfaceEffect: "NONE", urbanSurfaceEffect: "PAVED", ruralSurfaceEffect: "GRAVEL", pedestrianSurfaceEffect: "PAVED", sidewalkSurfaceEffect: "NONE", cycleTrackSurfaceEffect: "GRAVEL", pavingJoint: "#2d3439", pedestrianSurface: "#717c83", sidewalk: "#667179", cycleTrack: "#4e7561", laneMarking: "#eef2ef52", centerLine: "#eef2ef85", directionArrow: "#eef2ef70", outline: "#74838d", outlineWidth: 0.6, medianGrass: "#4d7c0f", medianPlanted: "#166534", medianPaved: "#626d74", barrierOuter: "#2c363d", barrierInner: "#c8d0d5", barrierStripe: "#5d6971", laneDash: "3 14", centerDash: "5 12" },
   }),
   variant("navigator-light", "Navigator clair", "Rendu numérique lisible inspiré des applications de guidage.", "LIGHT", {
@@ -156,7 +156,6 @@ function themedSurface(effect: RoadSurfaceEffect, surface: "road" | "pedestrian"
 const visibility = (value: boolean | undefined) => value === false ? "0" : "1";
 
 export function mapThemeStyle(theme: MapThemeManifest): CSSProperties {
-  const chrome = theme.mode === "DARK" ? MAPPER_DARK_CHROME : MAPPER_LIGHT_CHROME;
   const topography = theme.topography ?? mapperLight.topography!;
   const defaultRoadEffect = theme.roads.surfaceEffect ?? "NONE";
   const urbanSurface = themedSurface(theme.roads.urbanSurfaceEffect ?? defaultRoadEffect, "road", "var(--map-road-surface)");
@@ -165,15 +164,14 @@ export function mapThemeStyle(theme: MapThemeManifest): CSSProperties {
   const sidewalkSurface = themedSurface(theme.roads.sidewalkSurfaceEffect ?? "NONE", "sidewalk", "var(--map-road-sidewalk)");
   const cycleSurface = themedSurface(theme.roads.cycleTrackSurfaceEffect ?? "NONE", "cycle", "var(--map-road-cycle)");
   return {
-    colorScheme: theme.mode === "DARK" ? "dark" : "light",
-    "--canvas": chrome.canvas,
-    "--surface": chrome.surface,
-    "--ink": chrome.ink,
-    "--muted": chrome.muted,
-    "--line": chrome.line,
-    "--accent": chrome.accent,
-    "--accent-strong": chrome.accentStrong,
-    "--grid-color": chrome.grid,
+    "--map-canvas": theme.canvas.canvas,
+    "--map-surface": theme.canvas.surface,
+    "--map-ink": theme.canvas.ink,
+    "--map-muted": theme.canvas.muted,
+    "--map-line": theme.canvas.line,
+    "--map-accent": theme.canvas.accent,
+    "--map-accent-strong": theme.canvas.accentStrong,
+    "--map-grid": theme.canvas.grid,
     "--map-forest": topography.forest,
     "--map-forest-outline": topography.forestOutline,
     "--map-water": topography.water,

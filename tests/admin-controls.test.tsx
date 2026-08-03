@@ -37,7 +37,7 @@ import { AdminMapCard } from "@/components/admin-map-card";
 import { AdminRoadPresetManager } from "@/components/admin-road-preset-manager";
 import { AdminUserCard } from "@/components/admin-user-card";
 import type { RoadPresetData } from "@/lib/road-presets";
-import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 
 const user = { id: "user-1", email: "alice@example.com", username: "alice", admin: false, createdAt: "2 juil. 2026", mapCount: 2, sessionCount: 1, current: false };
 const map = { id: "map-1", name: "Eldoria", description: "Ancien monde", visibility: "PUBLIC" as const, creatorUsername: "alice", creatorEmail: "alice@example.com", updatedAt: "3 juil. 2026", invitationCount: 2 };

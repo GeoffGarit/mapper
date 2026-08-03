@@ -14,7 +14,7 @@ vi.mock("@/lib/database", () => ({
   }),
 }));
 
-import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 import { findMapTheme, listMapThemes } from "@/lib/map-themes";
 
 const custom = {

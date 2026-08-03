@@ -9,10 +9,10 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { getCurrentUser } from "@/lib/auth";
 import { listDefaultRoadPresets } from "@/lib/default-road-presets";
 import { getMapAccess } from "@/lib/maps";
-import { BUILT_IN_MAP_THEMES, mapThemeStyle } from "@/lib/map-theme";
 import { listMapThemes } from "@/lib/map-themes";
 import type { Point } from "@/lib/map-viewport";
 import type { RoadPresetData } from "@/lib/road-presets";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 
 export default async function MapPage({ params }: { params: Promise<{ mapId: string }> }) {
   const { mapId } = await params;
@@ -33,13 +33,7 @@ export default async function MapPage({ params }: { params: Promise<{ mapId: str
     ?? BUILT_IN_MAP_THEMES[0];
 
   return (
-    <main
-      className="map-theme-scope flex h-screen min-h-0 flex-col overflow-hidden bg-canvas text-ink"
-      data-map-theme={mapTheme.id}
-      data-map-theme-mode={mapTheme.mode}
-      id={`map-theme-${map.id}`}
-      style={mapThemeStyle(mapTheme)}
-    >
+    <main className="flex h-screen min-h-0 flex-col overflow-hidden bg-canvas text-ink">
       <header className="map-header relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-surface/95 px-4 py-3 shadow-lg shadow-black/5 backdrop-blur-xl sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-5">
           <Link
@@ -98,6 +92,7 @@ export default async function MapPage({ params }: { params: Promise<{ mapId: str
           initialRoadSegments={(map.roadSegments ?? []).map((road) => ({ ...road, preset: road.preset as unknown as RoadPresetData, points: road.points as unknown as Point[] }))}
           label={`Canevas de la carte ${map.name}`}
           mapId={map.id}
+          mapTheme={mapTheme}
           mapThemeControl={(
             <MapThemeToggle
               canPersist={canEdit && Boolean(user)}

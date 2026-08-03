@@ -16,6 +16,10 @@ Le futur package est responsable :
 - de l’application visuelle des manifestes de thèmes de carte ;
 - des calculs géométriques nécessaires au rendu et à l’inspection des routes ;
 - du préfixage de ses identifiants SVG afin que plusieurs rendus puissent cohabiter dans une page.
+- du catalogue des thèmes intégrés, de leur résolution et de la conversion des
+  manifestes en variables CSS `--map-*` strictement limitées au rendu ;
+- de la validation des thèmes relus depuis un stockage, sans connaître ce
+  stockage.
 
 L’application Mapper reste responsable :
 
@@ -23,6 +27,7 @@ L’application Mapper reste responsable :
 - de la persistance, des migrations et des conversions depuis Prisma ;
 - des permissions, de l’authentification et des invitations ;
 - des barres d’outils, panneaux d’information et raccourcis ;
+- de la persistance Prisma du catalogue de thèmes et des préférences de carte ;
 - de la sélection et des aperçus temporaires propres à une session d’édition.
 
 ## Contrat de scène
@@ -59,6 +64,26 @@ La façade expose actuellement :
 - `mapRendererIds`, qui crée des identifiants SVG isolés par instance ;
 - le contrat de scène, les presets routiers utiles au rendu et l’intégration des thèmes.
 
+La façade exporte aussi `BUILT_IN_MAP_THEMES`, `findBuiltInMapTheme`,
+`mapThemeFromRecord`, `mapThemeStyle` et le type `MapTheme`. Leur
+implémentation se trouve dans `src/map-renderer` et ne dépend de l’application
+que par le contrat public `@mapper/map-theme-sdk`. Le validateur du SDK reste
+dans son package distinct et n’a pas vocation à être absorbé par le moteur de
+rendu.
+
+## Isolation des thèmes
+
+`mapThemeStyle` ne produit que des propriétés préfixées par `--map-`. Mapper
+applique ces propriétés à la couche visuelle interne du canevas, identifiée par
+`data-map-renderer-theme`, et non au conteneur de la page. Le fond, la grille,
+la topographie et les routes suivent ainsi le thème de carte, tandis que
+l’en-tête, les barres d’outils et les panneaux d’information continuent
+d’hériter du thème d’interface `data-theme` de Mapper.
+
+Cette séparation DOM fait partie de la frontière d’intégration : une
+application consommatrice peut placer ses propres contrôles autour du rendu
+sans leur transmettre les couleurs ni le `color-scheme` du manifeste de carte.
+
 Le `rendererId` fourni aux composants doit être unique dans le document HTML. Il empêche les collisions de filtres et de masques lorsque plusieurs cartes sont affichées simultanément.
 
 ## Extraction future
@@ -67,9 +92,13 @@ L’extraction pourra se faire sans modifier le format stocké en base :
 
 1. déplacer `src/map-renderer` et les implémentations de rendu qu’il réexporte dans un dépôt de package ;
 2. remplacer les alias internes du moteur par des imports relatifs au package ;
-3. déclarer React comme dépendance pair et publier les entrées ESM et TypeScript ;
+3. déclarer React comme dépendance pair, `@mapper/map-theme-sdk` comme
+   dépendance de contrat et publier les entrées ESM et TypeScript ;
 4. ajouter le package à `package.json` puis supprimer les alias locaux `@mapper/map-renderer` ;
-5. conserver dans Mapper un adaptateur entre les résultats Prisma et `MapRendererScene` ;
+5. conserver dans Mapper les adaptateurs entre Prisma et `MapRendererScene`,
+   ainsi que la persistance du catalogue de thèmes ;
 6. exécuter les mêmes tests de contrat et de rendu dans le package extrait.
 
-Le package de thèmes existant et le futur moteur de rendu devront partager les versions de contrat qu’ils prennent en charge, sans lier le thème de l’interface au thème de la carte.
+Le SDK de thèmes existant et le futur moteur de rendu devront partager les
+versions de contrat qu’ils prennent en charge, sans lier le thème de
+l’interface au thème de la carte.

@@ -12,7 +12,7 @@ vi.mock("@/app/actions/maps", () => ({
 }));
 
 import { MapThemeToggle } from "@/components/map-theme-toggle";
-import { BUILT_IN_MAP_THEMES } from "@/lib/map-theme";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 
 const [lightTheme, darkTheme, interstateTheme] = BUILT_IN_MAP_THEMES;
 const navigatorTheme = BUILT_IN_MAP_THEMES[8];
@@ -44,7 +44,7 @@ describe("MapThemeToggle", () => {
     expect(scope.dataset.mapTheme).toBe("mapper-dark");
     expect(scope.dataset.mapThemeMode).toBe("DARK");
     expect(scope.style.getPropertyValue("--map-road-surface")).toBe(darkTheme.roads.surface);
-    expect(scope.style.colorScheme).toBe("dark");
+    expect(scope.style.getPropertyValue("--canvas")).toBe("");
     expect(mocks.updateMapThemeAction).not.toHaveBeenCalled();
   });
 
@@ -70,8 +70,8 @@ describe("MapThemeToggle", () => {
     await waitFor(() => expect(mocks.updateMapThemeAction).toHaveBeenCalledWith("map-1", "interstate-light"));
     const scope = document.getElementById("map-theme-map-1")!;
     expect(scope.dataset.mapTheme).toBe("interstate-light");
-    expect(scope.style.getPropertyValue("--canvas")).toBe(lightTheme.canvas.canvas);
-    expect(scope.style.getPropertyValue("--canvas")).not.toBe(interstateTheme.canvas.canvas);
+    expect(scope.style.getPropertyValue("--map-canvas")).toBe(interstateTheme.canvas.canvas);
+    expect(scope.style.getPropertyValue("--canvas")).toBe("");
     expect(scope.style.getPropertyValue("--map-forest")).toBe(interstateTheme.topography?.forest);
   });
 
