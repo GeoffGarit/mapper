@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { updateMapThemeAction } from "@/app/actions/maps";
-import { mapThemeStyle, type MapTheme } from "@/lib/map-theme";
+import { mapThemeStyle, type MapTheme } from "@mapper/map-renderer";
 
 function applyMapTheme(scopeId: string, theme: MapTheme) {
   const scope = document.getElementById(scopeId);
@@ -14,11 +14,8 @@ function applyMapTheme(scopeId: string, theme: MapTheme) {
   scope.dataset.mapThemeMode = theme.mode;
   const style = mapThemeStyle(theme) as Record<string, string>;
   Object.entries(style).forEach(([property, value]) => {
-    if (property.startsWith("--")) {
-      scope.style.setProperty(property, value);
-    }
+    scope.style.setProperty(property, value);
   });
-  scope.style.colorScheme = theme.mode === "DARK" ? "dark" : "light";
 }
 
 export function MapThemeToggle({

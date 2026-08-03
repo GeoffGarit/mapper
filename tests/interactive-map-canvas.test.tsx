@@ -46,6 +46,7 @@ vi.mock("@/app/actions/maps", () => ({
 
 import { InteractiveMapCanvas } from "@/components/interactive-map-canvas";
 import { BUILT_IN_ROAD_PRESETS } from "@/lib/road-presets";
+import { BUILT_IN_MAP_THEMES } from "@mapper/map-renderer";
 
 describe("InteractiveMapCanvas", () => {
   beforeEach(() => {
@@ -169,6 +170,24 @@ describe("InteractiveMapCanvas", () => {
       '[data-map-theme-control-slot="true"]',
     );
     expect(themeControlSlot?.firstElementChild).toBe(themeControl);
+  });
+
+  it("scopes the map theme away from Mapper toolbars and information panels", () => {
+    const darkMapTheme = BUILT_IN_MAP_THEMES[1];
+    render(
+      <InteractiveMapCanvas label="Carte" mapId="map-1" mapTheme={darkMapTheme}>
+        Contenu
+      </InteractiveMapCanvas>,
+    );
+
+    const rendererTheme = document.getElementById("map-theme-map-1")!;
+    const toolbar = screen.getByLabelText("Outils cartographiques");
+    const information = screen.getByLabelText("Coordonnées de la vue");
+    expect(rendererTheme.dataset.mapRendererTheme).toBe("true");
+    expect(rendererTheme.style.getPropertyValue("--map-canvas")).toBe(darkMapTheme.canvas.canvas);
+    expect(rendererTheme.style.getPropertyValue("--surface")).toBe("");
+    expect(rendererTheme.contains(toolbar)).toBe(false);
+    expect(rendererTheme.contains(information)).toBe(false);
   });
 
   it("changes road drawing and snap modes with documented keyboard shortcuts", () => {

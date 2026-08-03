@@ -21,8 +21,9 @@ describe("MapGridToggle", () => {
       </>,
     );
     const canvas = screen.getByLabelText("Canevas");
+    const rendererTheme = canvas.querySelector<HTMLElement>("[data-map-renderer-theme]")!;
     expect(canvas.dataset.gridVisible).toBe("true");
-    expect(canvas.style.backgroundPosition).toBe(
+    expect(rendererTheme.style.backgroundPosition).toBe(
       "calc(50% + 16px) calc(50% + 16px)",
     );
 

@@ -17,6 +17,7 @@ import { RoadPresetEditor } from "@/components/road-preset-editor";
 import { RoadPresetPreview } from "@/components/road-preset-preview";
 import {
   asRoundaboutPreset,
+  BUILT_IN_MAP_THEMES,
   centerInteriorRoadSnap,
   connectedRoadAxisIds,
   createMapRendererScene,
@@ -27,6 +28,7 @@ import {
   MapAreaLayer,
   MapRendererDefs,
   MapRendererLayer,
+  mapThemeStyle,
   mergeRoundaboutFragments,
   nearestRoadSnap,
   roadAxisAtPoint,
@@ -41,6 +43,7 @@ import {
   smoothFreehandPoints,
   type RoadSegmentData,
   type RoadSnapTarget,
+  type MapTheme,
 } from "@mapper/map-renderer";
 import {
   clampZoom,
@@ -145,6 +148,7 @@ export function InteractiveMapCanvas({
   initialRoadPresets = [],
   initialRoadSegments = [],
   label,
+  mapTheme = BUILT_IN_MAP_THEMES[0],
   mapThemeControl,
   mapId = "",
 }: {
@@ -158,6 +162,7 @@ export function InteractiveMapCanvas({
   initialRoadPresets?: RoadPresetData[];
   initialRoadSegments?: RoadSegmentData[];
   label: string;
+  mapTheme?: MapTheme;
   mapThemeControl?: ReactNode;
   mapId?: string;
 }) {
@@ -612,7 +617,7 @@ export function InteractiveMapCanvas({
   const gridStyle = gridVisible
     ? {
         backgroundImage:
-          "linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)",
+          "linear-gradient(var(--map-grid) 1px, transparent 1px), linear-gradient(90deg, var(--map-grid) 1px, transparent 1px)",
         backgroundPosition: `calc(50% + ${ROAD_GRID_SIZE * scale / 2}px - ${view.x * scale}px) calc(50% + ${ROAD_GRID_SIZE * scale / 2}px - ${view.y * scale}px)`,
         backgroundSize: `${ROAD_GRID_SIZE * scale}px ${ROAD_GRID_SIZE * scale}px`,
       }
@@ -898,7 +903,7 @@ export function InteractiveMapCanvas({
   return (
     <section
       aria-label={label}
-      className={`map-canvas relative min-h-0 flex-1 touch-none overflow-hidden bg-canvas select-none ${cursorClass}`}
+      className={`map-canvas relative min-h-0 flex-1 touch-none overflow-hidden select-none ${cursorClass}`}
       data-dragging={dragging}
       data-grid-visible={gridVisible}
       data-tool-mode={toolMode}
@@ -909,11 +914,18 @@ export function InteractiveMapCanvas({
       onPointerUp={handlePointerEnd}
       onContextMenu={toolMode === "ROAD" ? (event) => { event.preventDefault(); clearRoadDraft(); } : undefined}
       onWheel={handleWheel}
-      style={gridStyle}
     >
       {!mobileReadOnly ? <MapToolSidebar brushShape={brushShape} brushWidth={brushWidth} canEdit={editingAllowed} erasing={toolErasing} mode={toolMode} onBrushShapeChange={setBrushShape} onBrushWidthChange={setBrushWidth} onDeleteAll={deleteAllObjects} onErasingChange={(erasing) => setToolErasers((current) => ({ ...current, [toolMode as AreaKind]: erasing }))} onModeChange={changeToolMode} onPedestrianDebugChange={setPedestrianDebug} onRoadDebugChange={setRoadDebug} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} themeControl={mapThemeControl} /> : null}
       {mobileReadOnly && canEdit ? <div className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border bg-surface/95 px-3 py-1.5 text-xs font-semibold text-muted shadow-lg">Lecture seule sur mobile</div> : null}
-      <svg aria-label="Objets cartographiques" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden bg-[var(--map-canvas)]"
+        data-map-renderer-theme="true"
+        data-map-theme={mapTheme.id}
+        data-map-theme-mode={mapTheme.mode}
+        id={`map-theme-${mapId}`}
+        style={{ ...mapThemeStyle(mapTheme), ...gridStyle }}
+      >
+      <svg aria-label="Objets cartographiques" className="absolute inset-0 size-full overflow-visible">
         <svg className="overflow-visible" height="100%" width="100%" x="50%" y="50%">
           <defs>
             <MapRendererDefs rendererId={MAP_RENDERER_ID} roundaboutContext={roundaboutMaskRoads} scale={scale} scene={rendererScene} />
@@ -932,9 +944,9 @@ export function InteractiveMapCanvas({
               {activeRoadGeometry.length >= 2 && roadDrawingMethod !== "ROUNDABOUT" ? <RoadSegmentGraphic preview road={{ id: "active-road", name: "Axe routier", description: "", preset: selectedRoadPreset, speed: Number(roadSpeed) || selectedRoadPreset.defaultSpeed, method: activeRoadMethod, points: activeRoadGeometry }} /> : null}
               {roundaboutPreviewRoad ? <RoadSegmentGraphic preview road={roundaboutPreviewRoad} /> : null}
             </g>
-            {roadStartSnap ? <circle data-road-snap-offset={roadStartSnap.lineOffset} data-road-snap-target="origin" fill="var(--surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={roadStartSnap.point.x} cy={roadStartSnap.point.y} /> : null}
+            {roadStartSnap ? <circle data-road-snap-offset={roadStartSnap.lineOffset} data-road-snap-target="origin" fill="var(--map-surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={roadStartSnap.point.x} cy={roadStartSnap.point.y} /> : null}
             {visibleRoadSnap ? <g data-road-snap-cursor="true">
-              <circle data-road-snap-offset={visibleRoadSnap.lineOffset} data-road-snap-source={visibleRoadSnap.roadId === "grid" ? "grid" : "road"} data-road-snap-target={visibleRoadSnap.endpoint?.toLowerCase() ?? "axis"} fill="var(--surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={visibleRoadSnap.point.x} cy={visibleRoadSnap.point.y} />
+              <circle data-road-snap-offset={visibleRoadSnap.lineOffset} data-road-snap-source={visibleRoadSnap.roadId === "grid" ? "grid" : "road"} data-road-snap-target={visibleRoadSnap.endpoint?.toLowerCase() ?? "axis"} fill="var(--map-surface)" r={5 / scale} stroke="#38bdf8" strokeWidth={2 / scale} cx={visibleRoadSnap.point.x} cy={visibleRoadSnap.point.y} />
               <path d={`M${visibleRoadSnap.point.x - 8 / scale} ${visibleRoadSnap.point.y}H${visibleRoadSnap.point.x + 8 / scale}M${visibleRoadSnap.point.x} ${visibleRoadSnap.point.y - 8 / scale}V${visibleRoadSnap.point.y + 8 / scale}`} fill="none" stroke="#38bdf8" strokeWidth={1.25 / scale} />
             </g> : null}
             {selectedAreaKind === "FORESTS" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleForestAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-forest, #166534)" infoMode kind="FORESTS" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
@@ -944,6 +956,7 @@ export function InteractiveMapCanvas({
           </g>
         </svg>
       </svg>
+      </div>
       {(toolMode === "WATER" || toolMode === "FORESTS" || toolMode === "RELIEF" || toolMode === "ERASER") && brushPosition ? <div aria-hidden="true" className={`pointer-events-none absolute z-20 border-2 ${toolMode === "ERASER" || toolErasing ? "border-red-500 bg-red-500/20" : toolMode === "WATER" ? "border-sky-600 bg-sky-300/35" : toolMode === "RELIEF" ? "border-amber-900 bg-amber-700/35" : "border-green-950 bg-green-800/35"} ${brushShape === "ROUND" ? "rounded-full" : ""}`} style={{ height: brushWidth * scale, left: brushPosition.x, top: brushPosition.y, transform: "translate(-50%, -50%)", width: brushWidth * scale }} /> : null}
       <div className="map-info-panels absolute right-4 top-4 z-10 grid max-h-[calc(100%-2rem)] w-[min(24rem,calc(100vw-2rem))] gap-3 overflow-auto">
       <div className="map-coordinate-panel rounded-xl border bg-surface/90 p-3 text-xs text-muted shadow-lg backdrop-blur">

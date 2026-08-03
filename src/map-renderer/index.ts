@@ -64,4 +64,10 @@ export {
 } from "@/lib/road-presets";
 
 export { RoadPresetPreview } from "@/components/road-preset-preview";
-export { mapThemeStyle, type MapTheme } from "@/lib/map-theme";
+export {
+  BUILT_IN_MAP_THEMES,
+  findBuiltInMapTheme,
+  mapThemeFromRecord,
+  mapThemeStyle,
+  type MapTheme,
+} from "@/map-renderer/map-theme";

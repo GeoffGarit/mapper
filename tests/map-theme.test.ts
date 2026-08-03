@@ -5,13 +5,13 @@ import {
   findBuiltInMapTheme,
   mapThemeFromRecord,
   mapThemeStyle,
-} from "@/lib/map-theme";
+} from "@mapper/map-renderer";
 import {
   createMapThemeManifest,
   isMapThemeManifest,
   MAP_THEME_SDK_VERSION,
   parseMapThemeManifest,
-} from "@/lib/map-theme-sdk";
+} from "@mapper/map-theme-sdk";
 
 const mapperLight = BUILT_IN_MAP_THEMES[0];
 
@@ -38,7 +38,7 @@ describe("map theme SDK", () => {
     expect(() => parseMapThemeManifest({ ...mapperLight, schemaVersion: 2 })).toThrow();
   });
 
-  it("uses Mapper chrome by mode while mapping topography and infrastructure tokens", () => {
+  it("maps the canvas, topography and infrastructure to renderer-only tokens", () => {
     const lightStyle = mapThemeStyle(mapperLight) as Record<string, string>;
     const darkStyle = mapThemeStyle(BUILT_IN_MAP_THEMES[1]) as Record<string, string>;
     const interstateStyle = mapThemeStyle(BUILT_IN_MAP_THEMES[2]) as Record<string, string>;
@@ -50,11 +50,10 @@ describe("map theme SDK", () => {
     const heritageLight = findBuiltInMapTheme("heritage-light")!;
     const continentalStyle = mapThemeStyle(continentalLight) as Record<string, string>;
     const heritageStyle = mapThemeStyle(heritageLight) as Record<string, string>;
-    expect(lightStyle.colorScheme).toBe("light");
-    expect(darkStyle.colorScheme).toBe("dark");
-    expect(interstateStyle["--canvas"]).toBe(mapperLight.canvas.canvas);
-    expect(interstateStyle["--canvas"]).not.toBe(BUILT_IN_MAP_THEMES[2].canvas.canvas);
-    expect(darkStyle["--canvas"]).toBe(BUILT_IN_MAP_THEMES[1].canvas.canvas);
+    expect(Object.keys(lightStyle).every((property) => property.startsWith("--map-"))).toBe(true);
+    expect(interstateStyle["--map-canvas"]).toBe(BUILT_IN_MAP_THEMES[2].canvas.canvas);
+    expect(interstateStyle["--map-canvas"]).not.toBe(mapperLight.canvas.canvas);
+    expect(darkStyle["--map-canvas"]).toBe(BUILT_IN_MAP_THEMES[1].canvas.canvas);
     expect(lightStyle["--map-forest"]).toBe(mapperLight.topography?.forest);
     expect(legacyStyle["--map-forest"]).toBe(mapperLight.topography?.forest);
     expect(lightStyle["--map-road-surface"]).toBe(mapperLight.roads.surface);

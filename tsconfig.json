@@ -16,6 +16,7 @@
     "plugins": [{ "name": "next" }],
     "paths": {
       "@mapper/map-renderer": ["./src/map-renderer/index.ts"],
+      "@mapper/map-theme-sdk": ["./sdk/index.ts"],
       "@/*": ["./src/*"]
     }
   },

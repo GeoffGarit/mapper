@@ -6,8 +6,8 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getDatabase } from "@/lib/database";
 import { asDefaultRoadPreset } from "@/lib/default-road-presets";
-import { findBuiltInMapTheme } from "@/lib/map-theme";
-import { mapThemeManifestSchema, type MapThemeManifest } from "@/lib/map-theme-sdk";
+import { findBuiltInMapTheme } from "@mapper/map-renderer";
+import { mapThemeManifestSchema, type MapThemeManifest } from "@mapper/map-theme-sdk";
 import { ROAD_MEDIAN_TYPES, ROAD_PRESET_CATEGORIES, type RoadPresetData, type RoadPresetInput } from "@/lib/road-presets";
 
 export type AdminActionState = { error: string | null; success: string | null };
