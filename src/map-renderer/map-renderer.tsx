@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import {
   mergeRoundaboutFragments,
@@ -73,7 +73,7 @@ function EraserMaskStrokes({ strokes }: { strokes: EraserStrokeData[] }) {
     : <polyline fill="none" key={stroke.id} points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")} stroke="black" strokeLinecap={stroke.brushShape === "ROUND" ? "round" : "square"} strokeLinejoin="round" strokeWidth={stroke.brushWidth} />);
 }
 
-export function MapRendererDefs({
+export const MapRendererDefs = memo(function MapRendererDefs({
   rendererId,
   roundaboutContext,
   scale,
@@ -114,9 +114,9 @@ export function MapRendererDefs({
     </mask>)}
     <RoadRoundaboutMask id={ids.roadMask} roads={roundaboutContext} />
   </>;
-}
+});
 
-export function MapRendererLayer({
+export const MapRendererLayer = memo(function MapRendererLayer({
   pedestrianDebug,
   rendererId,
   roadDebug,
@@ -139,4 +139,4 @@ export function MapRendererLayer({
       <RoadNetworkOverlay intersections={intersections} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} roads={networkRoads} />
     </g>
   </g>;
-}
+});

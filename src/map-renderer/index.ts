@@ -57,6 +57,21 @@ export {
 } from "@/lib/road-network";
 
 export {
+  createRoadRoutingGraph,
+  findFastestRoadRoute,
+  findFastestRoadRouteThrough,
+  nearestRoadRouteLocation,
+  DEFAULT_ROAD_VEHICLE_PROFILE,
+  type RoadRoute,
+  type RoadRouteEdge,
+  type RoadRouteLaneStep,
+  type RoadRouteLocation,
+  type RoadRouteTurn,
+  type RoadRoutingGraph,
+  type RoadVehicleProfile,
+} from "@mapper/road-routing";
+
+export {
   asRoundaboutPreset,
   defaultRoundaboutInnerRadius,
   roadPresetWidthMeters,

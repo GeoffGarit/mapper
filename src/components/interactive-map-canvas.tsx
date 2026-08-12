@@ -7,6 +7,7 @@ import {
   type WheelEvent as ReactWheelEvent,
   useRef,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -46,6 +47,16 @@ import {
   type MapTheme,
 } from "@mapper/map-renderer";
 import {
+  createPedestrianRoutingPaths,
+  findFastestPedestrianRouteThrough,
+  findFastestRoadRouteThrough,
+  nearestPedestrianPathLocation,
+  nearestRoadRouteLocation,
+  type RoadPedestrianRouteLocation,
+  type RoadRouteLocation,
+  type RoadRouteTravelMode,
+} from "@mapper/road-routing";
+import {
   clampZoom,
   distanceBetween,
   interpolateView,
@@ -75,10 +86,20 @@ const STRAIGHT_CURVE_SNAP_ANGLE = 8 * Math.PI / 180;
 const ROAD_SNAP_SCREEN_RADIUS = 16;
 const ROAD_GRID_SNAP_SCREEN_RADIUS = 10;
 const ROAD_GRID_SIZE = 32;
+const ROUTE_SNAP_SCREEN_RADIUS = 18;
 const MAP_RENDERER_ID = "editor-map";
 const MAP_RENDERER_IDS = mapRendererIds(MAP_RENDERER_ID);
 const ROAD_DRAWING_SHORTCUTS: Record<string, RoadDrawingMethod> = { d: "STRAIGHT", c: "CURVE", a: "STRAIGHT_CURVE", m: "FREEHAND", o: "ROUNDABOUT" };
 const ROAD_SNAP_SHORTCUTS: Record<string, RoadSnapMode> = { x: "NONE", g: "GRID", r: "ROADS" };
+
+function routePointLabel(index: number) {
+  return index < 26 ? String.fromCharCode(65 + index) : `P${index + 1}`;
+}
+
+function routeDurationLabel(durationSeconds: number) {
+  if (durationSeconds < 60) return `${Math.max(1, Math.round(durationSeconds))} s`;
+  return `${Math.round(durationSeconds / 60)} min`;
+}
 
 function straightCurvePoints(start: Point, end: Point, tangent?: Point): Point[] {
   if (!tangent) return [start, end];
@@ -176,6 +197,7 @@ export function InteractiveMapCanvas({
   const pinchGesture = useRef<PinchGesture | null>(null);
   const navigationClick = useRef<{ pointerId: number; screenPoint: Point } | null>(null);
   const animationFrame = useRef<number | null>(null);
+  const viewRenderFrame = useRef<number | null>(null);
   const [coordinateError, setCoordinateError] = useState(false);
   const [toolMode, setToolMode] = useState<MapToolMode>("NAVIGATION");
   const [brushShape, setBrushShape] = useState<BrushShape>("ROUND");
@@ -214,6 +236,13 @@ export function InteractiveMapCanvas({
   const [selectedRoadIds, setSelectedRoadIds] = useState<string[]>([]);
   const [pedestrianDebug, setPedestrianDebug] = useState(false);
   const [roadDebug, setRoadDebug] = useState(false);
+  const [routeMode, setRouteMode] = useState<RoadRouteTravelMode>("VEHICLE");
+  const [routeLocations, setRouteLocations] = useState<(RoadPedestrianRouteLocation | RoadRouteLocation)[]>([]);
+  const [routeClosed, setRouteClosed] = useState(false);
+  const [routeHover, setRouteHover] = useState<RoadPedestrianRouteLocation | RoadRouteLocation | null>(null);
+  const [routeSelectionError, setRouteSelectionError] = useState(false);
+  const [vehicleMaxSpeed, setVehicleMaxSpeed] = useState("0");
+  const [walkingSpeed, setWalkingSpeed] = useState("5");
   const editingAllowed = canEdit && !mobileReadOnly;
 
   useEffect(() => {
@@ -241,6 +270,9 @@ export function InteractiveMapCanvas({
       window.removeEventListener("resize", updateMobileAccess);
       if (animationFrame.current !== null) {
         cancelAnimationFrame(animationFrame.current);
+      }
+      if (viewRenderFrame.current !== null) {
+        cancelAnimationFrame(viewRenderFrame.current);
       }
     };
   }, []);
@@ -270,6 +302,16 @@ export function InteractiveMapCanvas({
   function setView(nextView: MapView) {
     viewRef.current = nextView;
     setViewState(nextView);
+  }
+
+  function setViewCoalesced(nextView: MapView) {
+    viewRef.current = nextView;
+    if (viewRenderFrame.current !== null) return;
+    setViewState(nextView);
+    viewRenderFrame.current = requestAnimationFrame(() => {
+      viewRenderFrame.current = null;
+      setViewState(viewRef.current);
+    });
   }
 
   function cancelNavigation() {
@@ -383,6 +425,33 @@ export function InteractiveMapCanvas({
     const rect = event.currentTarget.getBoundingClientRect();
     const screenPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     const worldPoint = screenToWorld(screenPoint, { x: rect.width, y: rect.height }, viewRef.current, scaleForZoom(viewRef.current.z));
+    if (toolMode === "ROUTE") {
+      if (event.button === 2) {
+        setRouteLocations([]);
+        setRouteClosed(false);
+        setRouteSelectionError(false);
+        return;
+      }
+      if (event.button !== 0) return;
+      if (routeClosed) return;
+      const snapDistance = ROUTE_SNAP_SCREEN_RADIUS / scaleForZoom(viewRef.current.z);
+      if (routeLocations.length >= 2 && distanceBetween(worldPoint, routeLocations[0].point) <= snapDistance) {
+        setRouteClosed(true);
+        setRouteHover(null);
+        setRouteSelectionError(false);
+        return;
+      }
+      const location = routeMode === "PEDESTRIAN"
+        ? nearestPedestrianPathLocation(pedestrianRoutingPaths, worldPoint, snapDistance)
+        : nearestRoadRouteLocation(networkRoads, worldPoint, snapDistance);
+      if (!location) {
+        setRouteSelectionError(true);
+        return;
+      }
+      setRouteSelectionError(false);
+      setRouteLocations((current) => [...current, location]);
+      return;
+    }
     if (toolMode === "ROAD") {
       if (event.button === 2) {
         clearRoadDraft();
@@ -430,7 +499,19 @@ export function InteractiveMapCanvas({
   function handlePointerMove(event: ReactPointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const screenPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    setBrushPosition(screenPoint);
+    if (toolMode === "WATER" || toolMode === "FORESTS" || toolMode === "RELIEF" || toolMode === "ERASER") setBrushPosition(screenPoint);
+    if (toolMode === "ROUTE") {
+      if (routeClosed) {
+        setRouteHover(null);
+        return;
+      }
+      const worldPoint = screenToWorld(screenPoint, { x: rect.width, y: rect.height }, viewRef.current, scaleForZoom(viewRef.current.z));
+      const snapDistance = ROUTE_SNAP_SCREEN_RADIUS / scaleForZoom(viewRef.current.z);
+      setRouteHover(routeMode === "PEDESTRIAN"
+        ? nearestPedestrianPathLocation(pedestrianRoutingPaths, worldPoint, snapDistance)
+        : nearestRoadRouteLocation(networkRoads, worldPoint, snapDistance));
+      return;
+    }
     if (toolMode === "ROAD") {
       const worldPoint = screenToWorld(screenPoint, { x: rect.width, y: rect.height }, viewRef.current, scaleForZoom(viewRef.current.z));
       if (roadDrawingMethod === "ROUNDABOUT") {
@@ -488,7 +569,7 @@ export function InteractiveMapCanvas({
       const ratio = distanceBetween(first, second) / gesture.distance;
       const z = clampZoom(gesture.view.z + 2 * Math.log2(ratio));
       const scale = scaleForZoom(z);
-      setView({
+      setViewCoalesced({
         x: gesture.view.x - (nextMidpoint.x - gesture.midpoint.x) / scale,
         y: gesture.view.y - (nextMidpoint.y - gesture.midpoint.y) / scale,
         z,
@@ -497,7 +578,7 @@ export function InteractiveMapCanvas({
     }
 
     const previousPoint = lastPointer.current!;
-    setView(
+    setViewCoalesced(
       panView(viewRef.current, {
         x: point.x - previousPoint.x,
         y: point.y - previousPoint.y,
@@ -610,7 +691,7 @@ export function InteractiveMapCanvas({
       x: event.clientX - (rect.left + rect.width / 2),
       y: event.clientY - (rect.top + rect.height / 2),
     };
-    setView(zoomViewAtPoint(viewRef.current, viewRef.current.z - event.deltaY * 0.01, offset));
+    setViewCoalesced(zoomViewAtPoint(viewRef.current, viewRef.current.z - event.deltaY * 0.01, offset));
   }
 
   const scale = scaleForZoom(view.z);
@@ -631,26 +712,43 @@ export function InteractiveMapCanvas({
           ? roadHoverSnap
             ? "cursor-none"
             : "cursor-crosshair"
+          : toolMode === "ROUTE"
+            ? routeClosed
+              ? "cursor-default"
+              : routeHover
+                ? "cursor-none"
+                : "cursor-crosshair"
           : "cursor-crosshair cursor-none";
 
   const selectedAreas = selectedAreaKind === "WATER" ? waterAreas : selectedAreaKind === "RELIEF" ? reliefAreas : forestAreas;
   const selectedArea = selectedAreas.find((area) => selectedAreaIds.includes(area.id)) ?? null;
-  const allRoadPresets = [...initialDefaultRoadPresets, ...customRoadPresets];
+  const allRoadPresets = useMemo(() => [...initialDefaultRoadPresets, ...customRoadPresets], [initialDefaultRoadPresets, customRoadPresets]);
   const selectedRoadPreset = allRoadPresets.find((preset) => preset.id === roadPresetId)!;
-  const selectedRoundaboutPreset = asRoundaboutPreset(selectedRoadPreset);
+  const selectedRoundaboutPreset = useMemo(() => asRoundaboutPreset(selectedRoadPreset), [selectedRoadPreset]);
   const defaultRoundaboutRadius = defaultRoundaboutInnerRadius(selectedRoadPreset);
   const activeRoundaboutRadius = Number(roundaboutRadius) || defaultRoundaboutRadius;
-  const roundaboutGeometry = roundaboutPreviewCenter
+  const roundaboutGeometry = useMemo(() => roundaboutPreviewCenter
     ? roundaboutPoints(roundaboutPreviewCenter, activeRoundaboutRadius, roadPresetWidthMeters(selectedRoundaboutPreset))
-    : [];
-  const roundaboutPreviewRoad: RoadSegmentData | null = roundaboutGeometry.length >= 2 ? { id: "active-roundabout", name: "Rond-point", description: "", preset: selectedRoundaboutPreset, speed: Number(roadSpeed) || selectedRoadPreset.defaultSpeed, method: "CURVE", points: roundaboutGeometry } : null;
-  const roundaboutMaskRoads = roundaboutPreviewRoad ? [...roadSegments, roundaboutPreviewRoad] : roadSegments;
-  const visibleRoadPresets = roadPresetSection === "CUSTOM"
+    : [], [activeRoundaboutRadius, roundaboutPreviewCenter, selectedRoundaboutPreset]);
+  const roundaboutPreviewRoad: RoadSegmentData | null = useMemo(() => roundaboutGeometry.length >= 2 ? { id: "active-roundabout", name: "Rond-point", description: "", preset: selectedRoundaboutPreset, speed: Number(roadSpeed) || selectedRoadPreset.defaultSpeed, method: "CURVE", points: roundaboutGeometry } : null, [roadSpeed, roundaboutGeometry, selectedRoadPreset.defaultSpeed, selectedRoundaboutPreset]);
+  const roundaboutMaskRoads = useMemo(() => roundaboutPreviewRoad ? [...roadSegments, roundaboutPreviewRoad] : roadSegments, [roadSegments, roundaboutPreviewRoad]);
+  const visibleRoadPresets = useMemo(() => roadPresetSection === "CUSTOM"
     ? customRoadPresets
-    : allRoadPresets.filter((preset) => preset.category === roadPresetSection);
-  const networkRoads = mergeRoundaboutFragments(roadSegments);
-  const intersections = roadIntersections(networkRoads);
-  const selectedRoads = roadSegments.filter((road) => selectedRoadIds.includes(road.id));
+    : allRoadPresets.filter((preset) => preset.category === roadPresetSection), [allRoadPresets, customRoadPresets, roadPresetSection]);
+  // These geometry functions are pure; the compiler cannot infer that imported arrays stay immutable.
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
+  const networkRoads = useMemo(() => mergeRoundaboutFragments(roadSegments), [roadSegments]);
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
+  const pedestrianRoutingPaths = useMemo(() => createPedestrianRoutingPaths(networkRoads), [networkRoads]);
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
+  const intersections = useMemo(() => roadIntersections(networkRoads), [networkRoads]);
+  const routeCalculationLocations = useMemo(() => routeClosed && routeLocations[0] ? [...routeLocations, routeLocations[0]] : routeLocations, [routeClosed, routeLocations]);
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
+  const fastestVehicleRoute = useMemo(() => routeMode === "VEHICLE" && routeCalculationLocations.length >= 2 ? findFastestRoadRouteThrough(networkRoads, routeCalculationLocations as RoadRouteLocation[], { maxSpeedKph: Number(vehicleMaxSpeed) || 0 }) : null, [networkRoads, routeCalculationLocations, routeMode, vehicleMaxSpeed]);
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
+  const fastestPedestrianRoute = useMemo(() => routeMode === "PEDESTRIAN" && routeCalculationLocations.length >= 2 ? findFastestPedestrianRouteThrough(networkRoads, routeCalculationLocations as RoadPedestrianRouteLocation[], { walkingSpeedKph: Number(walkingSpeed) || 5 }) : null, [networkRoads, routeCalculationLocations, routeMode, walkingSpeed]);
+  const fastestRoute = fastestVehicleRoute ?? fastestPedestrianRoute;
+  const selectedRoads = useMemo(() => roadSegments.filter((road) => selectedRoadIds.includes(road.id)), [roadSegments, selectedRoadIds]);
   const selectedRoad = selectedRoads[0] ?? null;
   const selectedRoadIsRoundabout = selectedRoad?.preset.id.endsWith("-roundabout") ?? false;
   const selectedRoadBasePresetId = selectedRoadIsRoundabout
@@ -777,7 +875,7 @@ export function InteractiveMapCanvas({
   }
   const toolErasing = toolMode === "WATER" ? toolErasers.WATER : toolMode === "FORESTS" ? toolErasers.FORESTS : toolMode === "RELIEF" ? toolErasers.RELIEF : false;
   const activeEraserScope: EraserScope | null = activeStroke.length && (toolMode === "ERASER" || toolErasing) ? toolMode === "ERASER" ? "ALL" : toolMode as AreaKind : null;
-  const activeEraser: EraserStrokeData | null = activeEraserScope ? {
+  const activeEraser: EraserStrokeData | null = useMemo(() => activeEraserScope ? {
     id: "active-eraser",
     scope: activeEraserScope,
     brushShape,
@@ -786,30 +884,31 @@ export function InteractiveMapCanvas({
     waterAreaIds: activeEraserScope === "FORESTS" || activeEraserScope === "RELIEF" ? [] : waterAreas.map((area) => area.id),
     forestAreaIds: activeEraserScope === "WATER" || activeEraserScope === "RELIEF" ? [] : forestAreas.map((area) => area.id),
     reliefAreaIds: activeEraserScope === "WATER" || activeEraserScope === "FORESTS" ? [] : reliefAreas.map((area) => area.id),
-  } : pendingEraser;
-  const visibleErasers = activeEraser ? [...eraserStrokes, activeEraser] : eraserStrokes;
-  const visibleWaterAreas = [
+  } : pendingEraser, [activeEraserScope, activeStroke, brushShape, brushWidth, forestAreas, pendingEraser, reliefAreas, waterAreas]);
+  const visibleErasers = useMemo(() => activeEraser ? [...eraserStrokes, activeEraser] : eraserStrokes, [activeEraser, eraserStrokes]);
+  const visibleWaterAreas = useMemo(() => [
     ...waterAreas,
     ...(toolMode === "WATER" && !toolErasers.WATER && activeStroke.length ? [{ id: "active-water", name: "", description: "", brushShape, brushWidth, points: activeStroke }] : []),
-  ];
-  const visibleForestAreas = [
+  ], [activeStroke, brushShape, brushWidth, toolErasers.WATER, toolMode, waterAreas]);
+  const visibleForestAreas = useMemo(() => [
     ...forestAreas,
     ...(toolMode === "FORESTS" && !toolErasers.FORESTS && activeStroke.length ? [{ id: "active-forest", name: "", description: "", brushShape, brushWidth, points: activeStroke }] : []),
-  ];
-  const visibleReliefAreas = [
+  ], [activeStroke, brushShape, brushWidth, forestAreas, toolErasers.FORESTS, toolMode]);
+  const visibleReliefAreas = useMemo(() => [
     ...reliefAreas,
     ...(toolMode === "RELIEF" && !toolErasers.RELIEF && activeStroke.length ? [{ id: "active-relief", name: "", description: "", brushShape, brushWidth, points: activeStroke }] : []),
-  ];
-  const rendererScene = createMapRendererScene({
+  ], [activeStroke, brushShape, brushWidth, reliefAreas, toolErasers.RELIEF, toolMode]);
+  const rendererScene = useMemo(() => createMapRendererScene({
     eraserStrokes: visibleErasers,
     forestAreas: visibleForestAreas,
     reliefAreas: visibleReliefAreas,
     roadSegments,
     waterAreas: visibleWaterAreas,
-  });
+  }), [roadSegments, visibleErasers, visibleForestAreas, visibleReliefAreas, visibleWaterAreas]);
 
   function changeToolMode(mode: MapToolMode) {
     if (mode !== "ROAD") clearRoadDraft();
+    if (mode !== "ROUTE") setRouteHover(null);
     if (mode !== "NAVIGATION") {
       setSelectedAreaIds([]);
       setSelectedAreaKind(null);
@@ -827,6 +926,8 @@ export function InteractiveMapCanvas({
       setReliefAreas([]);
       setEraserStrokes([]);
       setRoadSegments([]);
+      setRouteLocations([]);
+      setRouteClosed(false);
       setSelectedRoadIds([]);
       setSelectedAreaIds([]);
       setSelectedAreaKind(null);
@@ -910,9 +1011,9 @@ export function InteractiveMapCanvas({
       onPointerCancel={handlePointerEnd}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerLeave={() => setRoadHoverSnap(null)}
+      onPointerLeave={() => { setRoadHoverSnap(null); setRouteHover(null); }}
       onPointerUp={handlePointerEnd}
-      onContextMenu={toolMode === "ROAD" ? (event) => { event.preventDefault(); clearRoadDraft(); } : undefined}
+      onContextMenu={toolMode === "ROAD" ? (event) => { event.preventDefault(); clearRoadDraft(); } : toolMode === "ROUTE" ? (event) => { event.preventDefault(); setRouteLocations([]); setRouteClosed(false); setRouteSelectionError(false); } : undefined}
       onWheel={handleWheel}
     >
       {!mobileReadOnly ? <MapToolSidebar brushShape={brushShape} brushWidth={brushWidth} canEdit={editingAllowed} erasing={toolErasing} mode={toolMode} onBrushShapeChange={setBrushShape} onBrushWidthChange={setBrushWidth} onDeleteAll={deleteAllObjects} onErasingChange={(erasing) => setToolErasers((current) => ({ ...current, [toolMode as AreaKind]: erasing }))} onModeChange={changeToolMode} onPedestrianDebugChange={setPedestrianDebug} onRoadDebugChange={setRoadDebug} pedestrianDebug={pedestrianDebug} roadDebug={roadDebug} themeControl={mapThemeControl} /> : null}
@@ -953,6 +1054,18 @@ export function InteractiveMapCanvas({
             {selectedAreaKind === "RELIEF" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleReliefAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-relief, #a16207)" infoMode kind="RELIEF" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
             {selectedAreaKind === "WATER" ? <g filter="url(#selected-final-outline)"><MapAreaLayer areas={visibleWaterAreas.filter((area) => selectedAreaIds.includes(area.id))} erasers={eraserStrokes} fill="var(--map-water, #7dd3fc)" infoMode kind="WATER" rendererId={MAP_RENDERER_ID} selectedIds={selectedAreaIds} /></g> : null}
             {selectedRoadIds.length ? <g mask={`url(#${MAP_RENDERER_IDS.roadMask})`}><g data-road-axis-selection="true" filter="url(#selected-final-outline)"><RoadSegmentLayer roads={selectedRoads} roundaboutContext={roadSegments} /></g></g> : null}
+            {fastestRoute ? <polyline data-road-route="fastest" data-route-mode={routeMode.toLowerCase()} fill="none" points={(fastestVehicleRoute ? fastestVehicleRoute.lanePoints : fastestPedestrianRoute!.points).map((point) => `${point.x},${point.y}`).join(" ")} stroke="#10b981" strokeLinecap="round" strokeLinejoin="round" strokeWidth={4 / scale} /> : null}
+            {routeLocations.map((location, index) => {
+              const last = index === routeLocations.length - 1;
+              const kind = index === 0 ? "start" : last ? "end" : "via";
+              const color = index === 0 ? "#10b981" : last ? "#ef4444" : "#8b5cf6";
+              return <g data-route-closed={index === 0 && routeClosed || undefined} data-route-point={kind} data-route-point-index={index} key={`${location.roadId}-${index}`} transform={`translate(${location.point.x} ${location.point.y})`}>
+                {index === 0 && routeLocations.length >= 2 && !routeClosed ? <circle data-route-close-target="origin" fill="none" r={11 / scale} stroke="#10b981" strokeDasharray={`${3 / scale} ${2 / scale}`} strokeWidth={1.5 / scale} /> : null}
+                <circle fill={color} r={7 / scale} stroke={index === 0 && routeClosed ? "#ef4444" : "white"} strokeWidth={(index === 0 && routeClosed ? 4 : 2) / scale} />
+                <text fill="white" fontSize={7 / scale} fontWeight="700" textAnchor="middle" y={2.5 / scale}>{routePointLabel(index)}</text>
+              </g>;
+            })}
+            {toolMode === "ROUTE" && !routeClosed && routeHover ? <circle data-route-point="hover" fill="none" r={9 / scale} stroke="#34d399" strokeDasharray={`${3 / scale} ${2 / scale}`} strokeWidth={2 / scale} cx={routeHover.point.x} cy={routeHover.point.y} /> : null}
           </g>
         </svg>
       </svg>
@@ -993,6 +1106,27 @@ export function InteractiveMapCanvas({
         </form>
         {coordinateError ? <p className="map-status-error mt-2" role="alert">Coordonnées invalides.</p> : null}
       </div>
+      {toolMode === "ROUTE" ? <section aria-label="Calcul d’itinéraire" className="grid gap-3 rounded-xl border bg-surface/95 p-4 text-sm shadow-xl backdrop-blur" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-500">Réseau routier</p><h2 className="mt-1 font-semibold">Trajet le plus rapide</h2></div>{routeLocations.length ? <div className="flex gap-2"><button className="text-xs font-semibold text-muted hover:text-accent" onClick={() => { if (routeClosed) setRouteClosed(false); else setRouteLocations((current) => current.slice(0, -1)); setRouteSelectionError(false); }} type="button">{routeClosed ? "Annuler la fermeture" : "Annuler le dernier"}</button><button className="text-xs font-semibold text-muted hover:text-accent" onClick={() => { setRouteLocations([]); setRouteClosed(false); setRouteSelectionError(false); }} type="button">Effacer</button></div> : null}</div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          {(["VEHICLE", "PEDESTRIAN"] as const).map((mode) => <button aria-label={mode === "VEHICLE" ? "Mode véhicule" : "Mode piéton"} aria-pressed={routeMode === mode} className="rounded-lg border px-3 py-2 font-semibold aria-pressed:border-emerald-500 aria-pressed:bg-emerald-500/15 aria-pressed:text-emerald-500" key={mode} onClick={() => { setRouteMode(mode); setRouteLocations([]); setRouteClosed(false); setRouteHover(null); setRouteSelectionError(false); }} type="button">{mode === "VEHICLE" ? "Véhicule" : "Piéton"}</button>)}
+        </div>
+        <ol className="grid max-h-36 gap-2 overflow-auto text-xs">
+          {routeLocations.map((_, index) => <li className="flex items-center gap-2" key={index}><span className={`grid size-6 place-items-center rounded-full font-bold text-white ${index === 0 ? "bg-emerald-500" : index === routeLocations.length - 1 ? "bg-red-500" : "bg-violet-500"}`}>{routePointLabel(index)}</span><span>{index === 0 ? "Départ" : index === routeLocations.length - 1 ? "Arrivée actuelle" : `Étape ${index}`}</span></li>)}
+          {routeClosed
+            ? <li className="flex items-center gap-2 font-semibold text-emerald-500"><span className="grid size-6 place-items-center rounded-full border border-emerald-500 font-bold">A</span><span>Boucle terminée au point A</span></li>
+            : <li className="flex items-center gap-2 text-muted"><span className="grid size-6 place-items-center rounded-full border border-dashed font-bold">+</span><span>{routeLocations.length >= 2 ? "Ajoutez une étape ou cliquez sur A pour terminer" : routeLocations.length ? `Cliquez sur une ${routeMode === "PEDESTRIAN" ? "voie piétonne ou un trottoir" : "route"} pour ajouter une étape` : `Cliquez sur une ${routeMode === "PEDESTRIAN" ? "voie piétonne ou un trottoir" : "route"} pour placer le départ`}</span></li>}
+        </ol>
+        {routeMode === "VEHICLE" ? <label className="grid gap-1 text-xs font-semibold">Vitesse maximale du véhicule
+          <span className="flex items-center gap-2"><input aria-label="Vitesse maximale du véhicule" className="h-9 min-w-0 flex-1 rounded-lg border bg-canvas px-3 font-normal" min="0" onChange={(event) => setVehicleMaxSpeed(event.target.value)} type="number" value={vehicleMaxSpeed} /><span className="text-muted">km/h</span></span>
+          <span className="font-normal text-muted">0 = aucune limite propre au véhicule</span>
+        </label> : <label className="grid gap-1 text-xs font-semibold">Vitesse de marche
+          <span className="flex items-center gap-2"><input aria-label="Vitesse de marche" className="h-9 min-w-0 flex-1 rounded-lg border bg-canvas px-3 font-normal" max="30" min="1" onChange={(event) => setWalkingSpeed(event.target.value)} type="number" value={walkingSpeed} /><span className="text-muted">km/h</span></span>
+        </label>}
+        {fastestRoute ? <><div className="grid grid-cols-2 gap-2"><span className="rounded-lg border bg-canvas px-3 py-2"><b className="block text-xs text-muted">Distance</b>{fastestRoute.distanceMeters < 1000 ? `${Math.round(fastestRoute.distanceMeters)} m` : `${(fastestRoute.distanceMeters / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km`}</span><span className="rounded-lg border bg-canvas px-3 py-2"><b className="block text-xs text-muted">Durée estimée</b>{routeDurationLabel(fastestRoute.durationSeconds)}</span></div>{fastestVehicleRoute ? <p className="text-[0.7rem] text-muted">{fastestVehicleRoute.legCount} tronçon{fastestVehicleRoute.legCount > 1 ? "s" : ""} · {fastestVehicleRoute.intersectionCount} carrefour{fastestVehicleRoute.intersectionCount > 1 ? "s" : ""} · {fastestVehicleRoute.laneChanges} changement{fastestVehicleRoute.laneChanges > 1 ? "s" : ""} de voie</p> : <p className="text-[0.7rem] text-muted">{fastestPedestrianRoute!.legCount} tronçon{fastestPedestrianRoute!.legCount > 1 ? "s" : ""} · {fastestPedestrianRoute!.crossingCount} passage{fastestPedestrianRoute!.crossingCount > 1 ? "s" : ""} piéton{fastestPedestrianRoute!.crossingCount > 1 ? "s" : ""}</p>}</> : routeLocations.length >= 2 ? <p className="map-status-error text-xs" role="alert">{routeMode === "PEDESTRIAN" ? "Aucun cheminement piéton relié par des passages protégés." : "Aucun trajet compatible avec les sens de circulation."}</p> : null}
+        {routeSelectionError ? <p className="map-status-error text-xs" role="alert">{routeMode === "PEDESTRIAN" ? "Aucune voie piétonne ni aucun trottoir à proximité." : "Aucune infrastructure routière à proximité."}</p> : null}
+        <p className="text-[0.7rem] leading-5 text-muted">{routeMode === "PEDESTRIAN" ? "Cheminement limité aux voies dédiées, trottoirs et passages piétons." : "Estimation avec accélération 2,5 m/s², freinage 3,5 m/s², limitations, carrefours et choix de voie."} Après deux points, cliquez sur A pour boucler et terminer. Clic droit pour réinitialiser.</p>
+      </section> : null}
       {selectedRoad ? <form aria-label="Informations de l’axe routier" className="grid gap-3 rounded-xl border bg-surface/95 p-4 shadow-xl backdrop-blur" onPointerDown={(event) => event.stopPropagation()} onSubmit={saveRoadAxis} onWheel={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between"><div><h2 className="font-semibold">Infrastructure routière</h2><p className="text-xs text-muted">Axe routier · {selectedRoadSegmentCount} segment{selectedRoadSegmentCount > 1 ? "s" : ""}</p></div><button aria-label="Fermer les informations routières" className="text-muted" onClick={() => { setSelectedRoadIds([]); setSaveStatus("idle"); }} type="button">×</button></div>
         <label className="grid gap-1 text-xs"><span>Nom</span><input className="rounded-lg border bg-canvas px-3 py-2" defaultValue={selectedRoad.name} disabled={!editingAllowed} key={`${selectedRoad.id}-road-name`} name="name" onChange={() => setSaveStatus("idle")} required /></label>

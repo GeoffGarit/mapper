@@ -124,3 +124,16 @@ l’interface.
 
 L’architecture et la procédure d’extraction sont décrites dans
 [`docs/map-renderer-architecture.md`](docs/map-renderer-architecture.md).
+
+## Frontière du moteur d’itinéraires
+
+Le calcul routier est consommé directement via `@mapper/road-routing`. Le
+package local autonome vit dans `road-routing/` et n’importe aucun composant de
+l’éditeur, du renderer, de Next.js ou de Prisma. Ses contrats structurels
+acceptent les routes du modèle actuel ainsi que les modèles plus riches de
+futurs sous-projets.
+
+L’API couvre la projection sur le réseau, la création du graphe orienté, les
+trajets à deux ou N points, les boucles, les voies et l’estimation physique du
+temps. Son intégration et sa procédure d’extraction sont documentées dans
+[`docs/road-routing.md`](docs/road-routing.md).

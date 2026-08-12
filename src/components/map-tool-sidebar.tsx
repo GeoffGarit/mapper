@@ -10,7 +10,8 @@ export type MapToolMode =
   | "WATER"
   | "RELIEF"
   | "FORESTS"
-  | "ROAD";
+  | "ROAD"
+  | "ROUTE";
 
 function ModeButton({
   active,
@@ -105,7 +106,7 @@ export function MapToolSidebar({
   themeControl?: React.ReactNode;
 }) {
   const [openMenu, setOpenMenu] = useState<"TOPOGRAPHY" | "TRANSPORT" | "ZONING">(
-    mode === "ROAD" ? "TRANSPORT" : "TOPOGRAPHY",
+    mode === "ROAD" || mode === "ROUTE" ? "TRANSPORT" : "TOPOGRAPHY",
   );
   const openOnly = (menu: typeof openMenu) => (event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
@@ -193,14 +194,14 @@ export function MapToolSidebar({
                 <path d="m8 21 2-18h4l2 18M12 5v3m0 3v3m0 3v3" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
               </svg>
             </ToolButton>
+            <ToolButton active={mode === "ROUTE"} label="Itinéraire" onClick={() => onModeChange("ROUTE")}>
+              <svg aria-hidden="true" className="size-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="6" r="2.5" /><path d="M8 17c5-1 2-8 8-10" strokeDasharray="2 2" strokeLinecap="round" strokeWidth="1.8" />
+              </svg>
+            </ToolButton>
             <TransportMenuItem label="Ferroviaire">
               <svg aria-hidden="true" className="size-4 shrink-0 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M7 16V6c0-2 2-3 5-3s5 1 5 3v10c0 1.7-1.3 3-3 3h-4c-1.7 0-3-1.3-3-3Zm0-5h10M9 22l2-3m4 3-2-3" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" /><circle cx="10" cy="15" fill="currentColor" r=".8" stroke="none" /><circle cx="14" cy="15" fill="currentColor" r=".8" stroke="none" />
-              </svg>
-            </TransportMenuItem>
-            <TransportMenuItem label="Canaux">
-              <svg aria-hidden="true" className="size-4 shrink-0 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path d="M5 4v13m14-13v13M5 8h14M3 18c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 2 2" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
               </svg>
             </TransportMenuItem>
           </div>

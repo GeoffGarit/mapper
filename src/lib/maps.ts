@@ -58,6 +58,7 @@ export async function getMapAccess(mapId: string, userId?: string, isAdmin = fal
       eraserStrokes: { orderBy: { createdAt: "asc" } },
       roadPresets: { orderBy: { createdAt: "asc" }, include: { preset: true } },
       roadSegments: { orderBy: { createdAt: "asc" } },
+      savedRoadRoutes: { orderBy: { createdAt: "asc" } },
     },
   });
 

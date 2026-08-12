@@ -32,6 +32,14 @@ export default function SdkPage() {
         </div>
         <a className="rounded-xl border px-4 py-2.5 text-center text-xs font-semibold hover:border-accent hover:text-accent" href="/map-theme.schema.json">Consulter le schéma</a>
       </div>
+      <div className="mt-6 grid gap-4 rounded-2xl border border-accent/30 bg-surface/85 p-5 md:grid-cols-[1fr_auto] md:items-center">
+        <div>
+          <p className="font-mono text-xs text-accent">@mapper/road-routing · v0.1</p>
+          <h2 className="mt-2 font-display text-xl">Le routage, prêt pour plusieurs projets</h2>
+          <p className="mt-2 text-sm leading-6 text-muted">Le moteur headless calcule des itinéraires véhicule ou piéton à N points, respecte les sens, les trottoirs et les passages piétons, puis estime le temps de trajet. Il prévoit aussi plusieurs trajets enregistrables avec noms, arrêts et couleurs.</p>
+        </div>
+        <a className="rounded-xl border px-4 py-2.5 text-center text-xs font-semibold hover:border-accent hover:text-accent" href="/road-routing.md">Lire l’API de routage</a>
+      </div>
     </section>
   );
 }

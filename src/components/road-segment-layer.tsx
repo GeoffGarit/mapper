@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { distanceBetween, type Point } from "@/lib/map-viewport";
 import { nearestRoadSnap, roadPolylineLength } from "@/lib/road-network";
 import type { RoadIntersection } from "@/lib/road-network";
@@ -642,7 +644,7 @@ export function RoadRoundaboutMask({ id, roads }: { id: string; roads: RoadSegme
   </mask>;
 }
 
-export function RoadSegmentLayer({ roads, roundaboutContext = roads }: { roads: RoadSegmentData[]; roundaboutContext?: RoadSegmentData[] }) {
+export const RoadSegmentLayer = memo(function RoadSegmentLayer({ roads, roundaboutContext = roads }: { roads: RoadSegmentData[]; roundaboutContext?: RoadSegmentData[] }) {
   const renderedRoads = mergeRoadContinuations(roads).sort((first, second) => Number(first.preset.id.endsWith("-roundabout")) - Number(second.preset.id.endsWith("-roundabout")));
   const roundabouts = mergeRoundaboutFragments(roundaboutContext).filter((road) => road.preset.id.endsWith("-roundabout") && road.points.length > 2);
   const touchesAnotherRoad = (road: RoadSegmentData, point: Point) => {
@@ -661,7 +663,7 @@ export function RoadSegmentLayer({ roads, roundaboutContext = roads }: { roads: 
     <RoadRoundaboutMask id={maskId} roads={roads} />
     <g mask={`url(#${maskId})`}>{renderedRoads.map((road) => <RoadSegmentGraphic endCaps={endCaps(road)} key={road.id} road={road} />)}</g>
   </>;
-}
+});
 
 function offsetPolyline(points: Point[], offset: number): Point[] {
   return points.map((point, index) => {
@@ -735,8 +737,8 @@ function roadDebugOffsets(preset: RoadPresetData) {
   const forwardStart = backwardStart + preset.lanesBackward * laneWidth + median;
   return {
     vehicles: [
-      ...Array.from({ length: preset.lanesBackward }, (_, index) => backwardStart + (index + 0.5) * laneWidth),
-      ...Array.from({ length: preset.lanesForward }, (_, index) => forwardStart + (index + 0.5) * laneWidth),
+      ...Array.from({ length: preset.lanesBackward }, (_, index) => ({ direction: "BACKWARD" as const, lane: index, offset: backwardStart + (index + 0.5) * laneWidth })),
+      ...Array.from({ length: preset.lanesForward }, (_, index) => ({ direction: "FORWARD" as const, lane: index, offset: forwardStart + (index + 0.5) * laneWidth })),
     ],
     pedestrians: [
       ...(preset.sidewalkLeft ? [-width / 2 + 0.9] : []),
@@ -744,6 +746,62 @@ function roadDebugOffsets(preset: RoadPresetData) {
       ...(preset.sidewalkRight ? [width / 2 - 0.9] : []),
     ],
   };
+}
+
+type VehicleIntersectionArm = {
+  away: Point;
+  direction: RoadAxisDirection;
+  endpoint: Point;
+  lane: number;
+  offset: number;
+  road: RoadSegmentData;
+  role: "INCOMING" | "OUTGOING";
+};
+
+function vehicleIntersectionArms(intersection: RoadIntersection, roads: RoadSegmentData[]): VehicleIntersectionArm[] {
+  const arms = intersection.roadIds.flatMap((id) => {
+    const road = roads.find((candidate) => candidate.id === id);
+    if (!road || road.preset.category === "PEDESTRIAN") return [];
+    const debugLanes = roadDebugOffsets(road.preset).vehicles;
+    const armLength = Math.max(8, roadPresetWidthMeters(road.preset) * 1.25);
+    return road.points.slice(1).flatMap((end, index) => {
+      const start = road.points[index];
+      const delta = { x: end.x - start.x, y: end.y - start.y };
+      const lengthSquared = delta.x * delta.x + delta.y * delta.y;
+      if (!lengthSquared) return [];
+      const ratio = ((intersection.point.x - start.x) * delta.x + (intersection.point.y - start.y) * delta.y) / lengthSquared;
+      const projected = { x: start.x + delta.x * ratio, y: start.y + delta.y * ratio };
+      if (ratio < -0.000001 || ratio > 1.000001 || distanceBetween(projected, intersection.point) > 0.001) return [];
+      const length = Math.sqrt(lengthSquared);
+      const unit = { x: delta.x / length, y: delta.y / length };
+      const normal = { x: -unit.y, y: unit.x };
+      const sides = [
+        ...(ratio > 0.000001 ? [{ away: { x: -unit.x, y: -unit.y }, forwardRole: "INCOMING" as const }] : []),
+        ...(ratio < 0.999999 ? [{ away: unit, forwardRole: "OUTGOING" as const }] : []),
+      ];
+      return sides.flatMap(({ away, forwardRole }) => debugLanes.map(({ direction, lane, offset }) => {
+        const role = direction === "FORWARD" ? forwardRole : forwardRole === "INCOMING" ? "OUTGOING" : "INCOMING";
+        const lanePoint = { x: intersection.point.x + normal.x * offset, y: intersection.point.y + normal.y * offset };
+        return { away, direction, endpoint: { x: lanePoint.x + away.x * armLength, y: lanePoint.y + away.y * armLength }, lane, offset, road, role };
+      }));
+    });
+  });
+  const unique = new Map<string, VehicleIntersectionArm>();
+  arms.forEach((arm) => {
+    const angle = Math.round(Math.atan2(arm.away.y, arm.away.x) * 100_000);
+    unique.set(`${arm.road.id}:${arm.direction}:${arm.lane}:${arm.role}:${angle}`, arm);
+  });
+  return [...unique.values()];
+}
+
+function compatibleVehicleTurns(intersection: RoadIntersection, roads: RoadSegmentData[]) {
+  const arms = vehicleIntersectionArms(intersection, roads);
+  const incoming = arms.filter((arm) => arm.role === "INCOMING");
+  const outgoing = arms.filter((arm) => arm.role === "OUTGOING");
+  return incoming.flatMap((source) => outgoing.flatMap((target) => {
+    const sameApproach = source.away.x * target.away.x + source.away.y * target.away.y > 0.999;
+    return sameApproach ? [] : [{ source, target }];
+  }));
 }
 
 type IntersectionDirection = { angle: number; arms: Point[]; road: RoadSegmentData; unit: Point };
@@ -1252,10 +1310,18 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
     {roads.map((road) => {
       const offsets = roadDebugOffsets(road.preset);
       return <g key={`debug-${road.id}`}>
-        {roadDebug ? offsets.vehicles.map((offset, index) => <polyline data-road-debug="vehicle" fill="none" key={`vehicle-${index}`} points={polylineValue(offsetPolyline(road.points, offset))} stroke="#fb923c" strokeDasharray="3 3" strokeWidth="0.65" />) : null}
+        {roadDebug ? offsets.vehicles.map(({ direction, lane, offset }) => <polyline data-road-debug="vehicle" data-road-debug-direction={direction.toLowerCase()} data-road-debug-lane={lane} fill="none" key={`vehicle-${direction}-${lane}`} points={polylineValue(offsetPolyline(road.points, offset))} stroke="#fb923c" strokeDasharray="3 3" strokeWidth="0.65" />) : null}
         {pedestrianDebug ? offsets.pedestrians.map((offset, index) => <polyline data-road-debug="pedestrian" fill="none" key={`pedestrian-${index}`} points={polylineValue(offsetPolyline(road.points, offset))} stroke="#c084fc" strokeDasharray="2.5 2.5" strokeWidth="0.65" />) : null}
       </g>;
     })}
+    {roadDebug ? intersections.flatMap((intersection, intersectionIndex) => compatibleVehicleTurns(intersection, roads).map(({ source, target }, turnIndex) => {
+      const targetNormal = { x: -target.away.y, y: target.away.x };
+      const arrowBack = { x: target.endpoint.x - target.away.x * 2.4, y: target.endpoint.y - target.away.y * 2.4 };
+      return <g data-road-debug="vehicle-junction" data-road-debug-source={`${source.road.id}:${source.direction.toLowerCase()}:${source.lane}`} data-road-debug-target={`${target.road.id}:${target.direction.toLowerCase()}:${target.lane}`} key={`vehicle-junction-${intersectionIndex}-${turnIndex}`}>
+        <path d={`M${svgNumber(source.endpoint.x)} ${svgNumber(source.endpoint.y)}Q${svgNumber(intersection.point.x)} ${svgNumber(intersection.point.y)} ${svgNumber(target.endpoint.x)} ${svgNumber(target.endpoint.y)}`} fill="none" stroke="#34d399" strokeDasharray="2 2" strokeWidth="0.8" />
+        <path d={`M${svgNumber(arrowBack.x + targetNormal.x * 1.4)} ${svgNumber(arrowBack.y + targetNormal.y * 1.4)}L${svgNumber(target.endpoint.x)} ${svgNumber(target.endpoint.y)}L${svgNumber(arrowBack.x - targetNormal.x * 1.4)} ${svgNumber(arrowBack.y - targetNormal.y * 1.4)}`} data-road-debug="vehicle-junction-arrow" fill="none" stroke="#34d399" strokeLinecap="round" strokeLinejoin="round" strokeWidth="0.8" />
+      </g>;
+    })) : null}
     {pedestrianDebug ? regularIntersections.filter((intersection) => intersection.degree > 2 && intersection.crosswalk).flatMap((intersection, intersectionIndex) => {
       const directions = intersectionDirections(intersection, roads);
       return crosswalkDescriptors(intersection, directions).filter(({ active }) => active).map(({ center, source, target }, directionIndex) => {

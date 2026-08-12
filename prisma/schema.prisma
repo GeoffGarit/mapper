@@ -59,6 +59,11 @@ enum RoadDrawingMethod {
   MIXED
 }
 
+enum RoadRouteTravelMode {
+  VEHICLE
+  PEDESTRIAN
+}
+
 model User {
   id                  String               @id @default(cuid())
   email               String               @unique
@@ -92,12 +97,29 @@ model MapDocument {
   eraserStrokes    EraserStroke[]
   roadPresets      MapRoadPreset[]
   roadSegments     RoadSegment[]
+  savedRoadRoutes  SavedRoadRoute[]
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
   @@index([creatorId])
   @@index([defaultThemeId])
   @@index([visibility, updatedAt])
+}
+
+model SavedRoadRoute {
+  id                String              @id @default(cuid())
+  mapId             String
+  map               MapDocument         @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  name              String
+  color             String              @default("#22C55E")
+  travelMode        RoadRouteTravelMode
+  stops             Json
+  vehicleProfile    Json?
+  pedestrianProfile Json?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([mapId, createdAt])
 }
 
 model MapThemeDefinition {

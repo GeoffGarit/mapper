@@ -16,7 +16,7 @@ import SdkPage from "@/app/sdk/page";
 describe("SDK pages", () => {
   it("renders the public SDK shell and navigation", () => {
     const markup = renderToStaticMarkup(<SdkLayout><span>Contenu SDK</span></SdkLayout>);
-    expect(markup).toContain("SDK de thèmes");
+    expect(markup).toContain("SDK Mapper");
     expect(markup).toContain('href="/sdk/editor"');
     expect(markup).toContain('href="/map-theme.schema.json"');
     expect(markup).toContain("Thème interface");
@@ -29,6 +29,8 @@ describe("SDK pages", () => {
     expect(markup).toContain("Ouvrir l’éditeur graphique");
     expect(markup).toContain("Un package déjà délimité");
     expect(markup).toContain("sdk/src");
+    expect(markup).toContain("@mapper/road-routing · v0.1");
+    expect(markup).toContain('href="/road-routing.md"');
   });
 
   it("provides every built-in theme to the editor", () => {

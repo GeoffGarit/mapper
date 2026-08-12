@@ -327,6 +327,9 @@ describe("road presets", () => {
     expect(crossings.some((intersection) => intersection.point.x === 10 && intersection.point.y === 0 && intersection.degree === 2)).toBe(true);
     expect(roadIntersections([vertical, road("remote", [{ x: 20, y: -2 }, { x: 20, y: 2 }])])).toEqual([]);
     expect(roadIntersections([horizontal, parallel])).toEqual([]);
+    expect(roadIntersections([horizontal, road("near-endpoint", [{ x: 10.0005, y: 0 }, { x: 10.0005, y: 5 }])])).toEqual([
+      expect.objectContaining({ point: { x: 10, y: 0 }, degree: 2 }),
+    ]);
     const selfCrossing = road("self-crossing", [{ x: -10, y: -10 }, { x: 10, y: 10 }, { x: -10, y: 10 }, { x: 10, y: -10 }]);
     const selfIntersection = roadIntersections([selfCrossing]);
     expect(selfIntersection).toEqual([expect.objectContaining({ point: { x: 0, y: 0 }, roadIds: ["self-crossing"], degree: 4 })]);
@@ -455,8 +458,31 @@ describe("road presets", () => {
     expect(debug).toContain('data-road-debug="vehicle"');
     expect(debug).toContain('data-road-debug="pedestrian"');
     expect(debug).toContain('data-road-debug="pedestrian-crosswalk"');
+    expect(debug).toContain('data-road-debug-direction="forward"');
+    expect(debug).toContain('data-road-debug-direction="backward"');
+    expect(debug).toContain('data-road-debug="vehicle-junction"');
+    expect(debug).toContain('data-road-debug="vehicle-junction-arrow"');
     expect((debug.match(/data-road-debug="vehicle"/g) ?? []).length).toBeGreaterThan(3);
     expect(renderToStaticMarkup(<RoadNetworkOverlay intersections={[]} pedestrianDebug roadDebug roads={[road("single", custom({}), [{ x: 0, y: 0 }])]} />)).toContain('data-road-debug="vehicle"');
+    const incomingOneWay = road("incoming-one-way", custom({ lanesForward: 1, lanesBackward: 0 }), [{ x: -20, y: 0 }, { x: 0, y: 0 }]);
+    const outgoingOneWay = road("outgoing-one-way", custom({ lanesForward: 2, lanesBackward: 0 }), [{ x: 0, y: 0 }, { x: 20, y: -20 }]);
+    const incompatibleIncoming = road("incompatible-incoming", custom({ lanesForward: 1, lanesBackward: 0 }), [{ x: 20, y: 20 }, { x: 0, y: 0 }]);
+    const oneWayJunction = roadIntersections([incomingOneWay, outgoingOneWay, incompatibleIncoming]);
+    const oneWayDebug = renderToStaticMarkup(<RoadNetworkOverlay intersections={oneWayJunction} pedestrianDebug={false} roadDebug roads={[incomingOneWay, outgoingOneWay, incompatibleIncoming]} />);
+    expect(oneWayDebug).toContain('data-road-debug-source="incoming-one-way:forward:0"');
+    expect(oneWayDebug).toContain('data-road-debug-target="outgoing-one-way:forward:0"');
+    expect(oneWayDebug).toContain('data-road-debug-target="outgoing-one-way:forward:1"');
+    expect(oneWayDebug).not.toContain('data-road-debug-target="incompatible-incoming:forward:0"');
+    const degenerateDebug = renderToStaticMarkup(<RoadNetworkOverlay
+      intersections={[{ point: { x: 0, y: 0 }, roadIds: ["degenerate", "away"], crosswalk: false, degree: 3 }]}
+      pedestrianDebug={false}
+      roadDebug
+      roads={[
+        road("degenerate", custom({}), [{ x: 0, y: 0 }, { x: 0, y: 0 }]),
+        road("away", custom({}), [{ x: 10, y: 10 }, { x: 20, y: 20 }]),
+      ]}
+    />);
+    expect(degenerateDebug).not.toContain('data-road-debug="vehicle-junction"');
     const ending = road("ending", custom({ sidewalkLeft: true, sidewalkRight: false }), [{ x: -10, y: 0 }, { x: 0, y: 0 }]);
     const starting = road("starting", custom({ sidewalkLeft: false, sidewalkRight: false }), [{ x: 0, y: 0 }, { x: 0, y: 10 }]);
     const endpointIntersection = [{ point: { x: 0, y: 0 }, roadIds: ["ending", "starting"], crosswalk: true, degree: 4 }];

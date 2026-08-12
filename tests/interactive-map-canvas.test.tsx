@@ -274,6 +274,24 @@ describe("InteractiveMapCanvas", () => {
     expect(canvas.dataset.dragging).toBe("false");
   });
 
+  it("coalesces rapid pan renders without losing the latest position", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    }));
+    render(<InteractiveMapCanvas label="Carte">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte");
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 110, clientY: 100 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 120, clientY: 100 });
+
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Coordonnées de la vue").textContent).toContain("x: -10.00");
+    act(() => frames[0](16));
+    expect(screen.getByLabelText("Coordonnées de la vue").textContent).toContain("x: -20.00");
+  });
+
   it("ignores pointer moves that did not start on the canvas", () => {
     render(<InteractiveMapCanvas label="Carte">Contenu</InteractiveMapCanvas>);
     fireEvent.pointerMove(screen.getByLabelText("Carte"), {
@@ -425,12 +443,11 @@ describe("InteractiveMapCanvas", () => {
     expect(screen.getByText("Zonage")).toBeTruthy();
     expect(screen.getAllByText("À venir…")).toHaveLength(1);
     expect(screen.getByText("Routier").closest("button")).toBeTruthy();
+    expect(screen.getByText("Itinéraire").closest("button")).toBeTruthy();
     expect(
       screen.getByText("Ferroviaire").closest('[data-tool-status="menu-only"]'),
     ).toBeTruthy();
-    expect(
-      screen.getByText("Canaux").closest('[data-tool-status="menu-only"]'),
-    ).toBeTruthy();
+    expect(screen.queryByText("Canaux")).toBeNull();
     expect(
       screen.queryByRole("toolbar", { name: "Préréglages routiers" }),
     ).toBeNull();
@@ -715,6 +732,180 @@ describe("InteractiveMapCanvas", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Navigation" }));
     expect(canvas.className).toContain("cursor-grab");
+  });
+
+  it("places route points on vehicle roads and displays the fastest journey", () => {
+    const routeRoad = {
+      id: "route-road",
+      name: "Avenue du trajet",
+      description: "",
+      preset: BUILT_IN_ROAD_PRESETS.find((preset) => preset.id === "urban-two-way-2")!,
+      speed: 50,
+      method: "STRAIGHT" as const,
+      points: [{ x: -80, y: 0 }, { x: 80, y: 0 }],
+    };
+    render(<InteractiveMapCanvas initialRoadSegments={[routeRoad]} label="Carte">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Itinéraire" }));
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("Cliquez sur une route pour placer le départ");
+    fireEvent.pointerMove(canvas, { pointerId: 81, clientX: 150, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point="hover"]')).toBeTruthy();
+    fireEvent.pointerDown(canvas, { pointerId: 81, button: 0, clientX: 150, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point="start"]')).toBeTruthy();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("Cliquez sur une route pour ajouter une étape");
+    fireEvent.pointerDown(screen.getByLabelText("Calcul d’itinéraire"));
+    fireEvent.wheel(screen.getByLabelText("Calcul d’itinéraire"));
+    fireEvent.pointerDown(canvas, { pointerId: 82, button: 0, clientX: 250, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point="end"]')).toBeTruthy();
+    expect(canvas.querySelector('[data-road-route="fastest"]')).toBeTruthy();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("100 m");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("12 s");
+    expect(canvas.querySelector('[data-route-close-target="origin"]')).toBeTruthy();
+    fireEvent.pointerDown(canvas, { pointerId: 89, button: 0, clientX: 150, clientY: 100 });
+    expect(canvas.querySelector('[data-route-closed="true"]')).toBeTruthy();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("Boucle terminée au point A");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 tronçons");
+    fireEvent.pointerMove(canvas, { pointerId: 89, clientX: 200, clientY: 100 });
+    fireEvent.pointerDown(canvas, { pointerId: 89, button: 0, clientX: 200, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point-index="2"]')).toBeNull();
+    expect(canvas.querySelector('[data-route-point="hover"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la fermeture" }));
+    expect(canvas.querySelector('[data-route-closed="true"]')).toBeNull();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("Ajoutez une étape ou cliquez sur A pour terminer");
+    fireEvent.pointerDown(canvas, { pointerId: 90, button: 0, clientX: 200, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point="via"]')).toBeTruthy();
+    expect(canvas.querySelector('[data-route-point-index="2"]')).toBeTruthy();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 tronçons");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler le dernier" }));
+    expect(canvas.querySelector('[data-route-point-index="2"]')).toBeNull();
+
+    fireEvent.pointerDown(canvas, { pointerId: 83, button: 0, clientX: 10, clientY: 10 });
+    expect(screen.getByRole("alert").textContent).toBe("Aucune infrastructure routière à proximité.");
+    fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(canvas.querySelector('[data-route-point="start"]')).toBeNull();
+    fireEvent.pointerDown(canvas, { pointerId: 84, button: 2, clientX: 150, clientY: 100 });
+    fireEvent.pointerDown(canvas, { pointerId: 85, button: 1, clientX: 150, clientY: 100 });
+    fireEvent.contextMenu(canvas);
+    for (let index = 0; index < 27; index += 1) {
+      fireEvent.pointerDown(canvas, { pointerId: 100 + index, button: 0, clientX: index === 0 ? 130 : 200, clientY: 100 });
+    }
+    expect(screen.getAllByText("P27")).toHaveLength(2);
+    fireEvent.contextMenu(canvas);
+    fireEvent.click(screen.getByRole("button", { name: "Navigation" }));
+    expect(screen.queryByLabelText("Calcul d’itinéraire")).toBeNull();
+  });
+
+  it("routes pedestrians only on dedicated paths and protected crossings", () => {
+    const pedestrianPreset = BUILT_IN_ROAD_PRESETS.find((preset) => preset.id === "pedestrian-path")!;
+    const vehiclePreset = { ...BUILT_IN_ROAD_PRESETS.find((preset) => preset.id === "urban-two-way-2")!, sidewalkLeft: false, sidewalkRight: false };
+    const roads = [
+      { id: "footway", name: "Chemin", description: "", preset: pedestrianPreset, speed: 6, method: "STRAIGHT" as const, points: [{ x: -80, y: 0 }, { x: 80, y: 0 }] },
+      { id: "crossing-one", name: "Rue 1", description: "", preset: vehiclePreset, speed: 50, method: "STRAIGHT" as const, points: [{ x: -30, y: -50 }, { x: -30, y: 50 }] },
+      { id: "crossing-two", name: "Rue 2", description: "", preset: vehiclePreset, speed: 50, method: "STRAIGHT" as const, points: [{ x: 30, y: -50 }, { x: 30, y: 50 }] },
+      { id: "isolated-footway", name: "Chemin isolé", description: "", preset: pedestrianPreset, speed: 6, method: "STRAIGHT" as const, points: [{ x: -80, y: 40 }, { x: 80, y: 40 }] },
+    ];
+    render(<InteractiveMapCanvas initialRoadSegments={roads} label="Carte piétonne">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte piétonne");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Itinéraire" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode piéton" }));
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("voie piétonne ou un trottoir");
+    expect((screen.getByLabelText("Vitesse de marche") as HTMLInputElement).value).toBe("5");
+
+    fireEvent.pointerDown(canvas, { pointerId: 191, button: 0, clientX: 10, clientY: 10 });
+    expect(screen.getByRole("alert").textContent).toBe("Aucune voie piétonne ni aucun trottoir à proximité.");
+    fireEvent.pointerMove(canvas, { pointerId: 192, clientX: 150, clientY: 100 });
+    expect(canvas.querySelector('[data-route-point="hover"]')).toBeTruthy();
+    fireEvent.pointerDown(canvas, { pointerId: 192, button: 0, clientX: 150, clientY: 100 });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("pour ajouter une étape");
+    fireEvent.pointerDown(canvas, { pointerId: 193, button: 0, clientX: 250, clientY: 100 });
+
+    expect(canvas.querySelector('[data-road-route="fastest"][data-route-mode="pedestrian"]')).toBeTruthy();
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("100 m");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 passages piétons");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("1 min");
+    fireEvent.change(screen.getByLabelText("Vitesse de marche"), { target: { value: "4" } });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 min");
+    fireEvent.change(screen.getByLabelText("Vitesse de marche"), { target: { value: "0" } });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("1 min");
+    fireEvent.pointerDown(canvas, { pointerId: 194, button: 0, clientX: 200, clientY: 100 });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 tronçons");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mode véhicule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode piéton" }));
+    fireEvent.pointerDown(canvas, { pointerId: 195, button: 0, clientX: 140, clientY: 100 });
+    fireEvent.pointerDown(canvas, { pointerId: 196, button: 0, clientX: 160, clientY: 100 });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("0 passage piéton");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mode véhicule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mode piéton" }));
+    fireEvent.pointerDown(canvas, { pointerId: 197, button: 0, clientX: 150, clientY: 100 });
+    fireEvent.pointerDown(canvas, { pointerId: 198, button: 0, clientX: 150, clientY: 140 });
+    expect(screen.getByRole("alert").textContent).toBe("Aucun cheminement piéton relié par des passages protégés.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mode véhicule" }));
+    expect(canvas.querySelector('[data-route-point="start"]')).toBeNull();
+    expect(screen.getByLabelText("Vitesse maximale du véhicule")).toBeTruthy();
+  });
+
+  it("reports multiple intersections and necessary left-lane changes", () => {
+    const multiLane = { ...BUILT_IN_ROAD_PRESETS.find((preset) => preset.id === "urban-one-way-2")!, lanesForward: 3 };
+    const roads = [
+      { id: "lane-a", name: "A", description: "", preset: multiLane, speed: 50, method: "STRAIGHT" as const, points: [{ x: -100, y: 0 }, { x: 0, y: 0 }] },
+      { id: "lane-b", name: "B", description: "", preset: multiLane, speed: 50, method: "STRAIGHT" as const, points: [{ x: 0, y: 0 }, { x: 0, y: -100 }] },
+      { id: "lane-c", name: "C", description: "", preset: multiLane, speed: 50, method: "STRAIGHT" as const, points: [{ x: 0, y: -100 }, { x: -100, y: -100 }] },
+    ];
+    render(<InteractiveMapCanvas initialRoadSegments={roads} label="Carte multivoies">Contenu</InteractiveMapCanvas>);
+    const canvas = screen.getByLabelText("Carte multivoies");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Itinéraire" }));
+    fireEvent.pointerDown(canvas, { pointerId: 130, button: 0, clientX: 110, clientY: 150 });
+    fireEvent.pointerDown(canvas, { pointerId: 131, button: 0, clientX: 110, clientY: 50 });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 carrefours");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 changements de voie");
+  });
+
+  it("reports long journeys and rejects travel against a one-way road", () => {
+    const longRoad = {
+      id: "long-road",
+      name: "Longue route",
+      description: "",
+      preset: BUILT_IN_ROAD_PRESETS.find((preset) => preset.id === "urban-two-way-2")!,
+      speed: 50,
+      method: "STRAIGHT" as const,
+      points: [{ x: -800, y: 0 }, { x: 800, y: 0 }],
+    };
+    const firstRender = render(<InteractiveMapCanvas initialRoadSegments={[longRoad]} label="Carte longue">Contenu</InteractiveMapCanvas>);
+    const longCanvas = screen.getByLabelText("Carte longue");
+    vi.spyOn(longCanvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 1800, height: 200, right: 1800, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Itinéraire" }));
+    fireEvent.pointerDown(longCanvas, { pointerId: 86, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(longCanvas, { pointerId: 87, button: 0, clientX: 1700, clientY: 100 });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("1,6 km");
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("2 min");
+    expect((screen.getByLabelText("Vitesse maximale du véhicule") as HTMLInputElement).value).toBe("0");
+    fireEvent.change(screen.getByLabelText("Vitesse maximale du véhicule"), { target: { value: "30" } });
+    expect(screen.getByLabelText("Calcul d’itinéraire").textContent).toContain("3 min");
+
+    firstRender.unmount();
+    const oneWay = { ...longRoad, id: "one-way-route", preset: { ...longRoad.preset, lanesBackward: 0 }, points: [{ x: -80, y: 0 }, { x: 80, y: 0 }] };
+    render(<InteractiveMapCanvas initialRoadSegments={[oneWay]} label="Carte à sens unique">Contenu</InteractiveMapCanvas>);
+    const oneWayCanvas = screen.getByLabelText("Carte à sens unique");
+    vi.spyOn(oneWayCanvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByText("Réseaux de transports").closest("summary")!);
+    fireEvent.click(screen.getByRole("button", { name: "Itinéraire" }));
+    fireEvent.pointerDown(oneWayCanvas, { pointerId: 88, button: 0, clientX: 250, clientY: 100 });
+    fireEvent.pointerDown(oneWayCanvas, { pointerId: 89, button: 0, clientX: 150, clientY: 100 });
+    expect(screen.getByRole("alert").textContent).toBe("Aucun trajet compatible avec les sens de circulation.");
   });
 
   it("draws scaled persistent roads by drag or two clicks and clears the tool", async () => {
