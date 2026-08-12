@@ -69,5 +69,10 @@ export {
   findBuiltInMapTheme,
   mapThemeFromRecord,
   mapThemeStyle,
-  type MapTheme,
 } from "@/map-renderer/map-theme";
+
+export {
+  mapThemeSdk,
+  type MapTheme,
+  type MapThemeSdk,
+} from "@/map-renderer/map-theme-sdk";

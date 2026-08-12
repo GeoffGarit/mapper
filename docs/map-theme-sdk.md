@@ -4,14 +4,43 @@ Le SDK de thèmes concerne uniquement le rendu des cartes. Il ne modifie jamais 
 
 ## Contrat
 
-Un thème est un manifeste JSON conforme à la version `1`. Le point d’entrée TypeScript se trouve dans `sdk/index.ts`, son implémentation dans `src/lib/map-theme-sdk.ts`, et le schéma portable dans `public/map-theme.schema.json`.
+Un thème est un manifeste JSON conforme à la version `1`. Le futur package est déjà isolé dans `sdk/` : son point d’entrée public se trouve dans `sdk/src/index.ts`, son implémentation dans `sdk/src/manifest.ts`, et son schéma portable dans `sdk/schema/map-theme.schema.json`. La copie servie par l’application reste disponible dans `public/map-theme.schema.json`.
+
+Le package embarqué ne dépend ni de Next.js, ni de Prisma, ni du moteur de rendu. L’application et le futur package `@mapper/map-renderer` le consomment exclusivement via l’alias public `@mapper/map-theme-sdk`. Lors de son extraction, il suffira de compiler `sdk/src` vers `dist`, d’adapter les chemins d’export et de publier le dossier.
+
+## Interface avec le moteur de rendu
+
+Le futur package `@mapper/map-renderer` expose un contrat sans dépendance à
+Zod pour dialoguer avec ce SDK :
+
+```ts
+import {
+  mapThemeFromRecord,
+  mapThemeSdk,
+  type MapThemeSdk,
+} from "@mapper/map-renderer";
+
+declare const unknownManifest: unknown;
+
+const sdk: MapThemeSdk = mapThemeSdk;
+const theme = mapThemeFromRecord(
+  { id: "ocean-atlas", manifest: unknownManifest },
+  sdk,
+);
+```
+
+`MapThemeSdk` décrit la version supportée ainsi que `createManifest`,
+`parseManifest` et `isManifest`. `mapThemeSdk` adapte l’implémentation officielle
+de `@mapper/map-theme-sdk`. Une application hôte peut fournir un autre
+adaptateur structurellement compatible sans importer le schéma Zod dans le
+moteur de rendu.
 
 ```ts
 import {
   createMapThemeManifest,
   MAP_THEME_SDK_VERSION,
   type MapThemeManifest,
-} from "./sdk";
+} from "@mapper/map-theme-sdk";
 
 const theme: MapThemeManifest = createMapThemeManifest({
   schemaVersion: MAP_THEME_SDK_VERSION,
@@ -57,10 +86,10 @@ Toutes ces clés, les clés autoroutières et `outlineWidth` sont optionnelles p
 
 ## Tester et importer
 
-1. Valider le JSON avec `public/map-theme.schema.json` ou `parseMapThemeManifest`.
-2. Ouvrir **Administration → Thèmes de carte**.
-3. Coller le manifeste ou sélectionner le fichier JSON.
-4. Vérifier l’émulation de la topographie et des voiries sur le socle Mapper clair ou sombre.
+1. Ouvrir l’éditeur graphique sur `/sdk/editor` et partir d’un thème intégré, ou valider directement le JSON avec `public/map-theme.schema.json` ou `parseMapThemeManifest`.
+2. Ajuster l’identité, les palettes, les textures et la visibilité des infrastructures avec l’aperçu instantané.
+3. Copier ou télécharger le manifeste généré.
+4. Ouvrir **Administration → Thèmes de carte**, puis coller le manifeste ou sélectionner le fichier JSON.
 5. Importer le thème.
 
 Un thème tiers utilisé par une carte ou une préférence d’éditeur ne peut pas être supprimé.

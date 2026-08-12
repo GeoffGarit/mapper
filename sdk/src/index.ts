@@ -6,4 +6,4 @@ export {
   parseMapThemeManifest,
   type MapThemeManifest,
   type MapThemeMode,
-} from "../src/lib/map-theme-sdk";
+} from "./manifest";

@@ -203,6 +203,7 @@ describe("admin controls", () => {
     mocks.importMapTheme.mockResolvedValue({ error: null, theme: custom });
     render(<AdminMapThemeManager initialThemes={[{ ...BUILT_IN_MAP_THEMES[0], builtIn: true }, { ...BUILT_IN_MAP_THEMES[1], builtIn: true }]} />);
     expect(screen.getByText("Mapper clair")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Éditeur graphique" }).getAttribute("href")).toBe("/sdk/editor");
     expect(screen.getByLabelText("Aperçu du thème Mapper clair")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Importer le thème" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Manifeste JSON"), { target: { value: JSON.stringify(custom) } });

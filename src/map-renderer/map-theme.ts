@@ -1,18 +1,18 @@
 import type { CSSProperties } from "react";
 
 import {
-  createMapThemeManifest,
-  isMapThemeManifest,
-  type MapThemeManifest,
-} from "@mapper/map-theme-sdk";
+  mapThemeSdk,
+  type MapTheme,
+  type MapThemeSdk,
+} from "@/map-renderer/map-theme-sdk";
 
 type ThemeOverrides = {
-  canvas: Partial<MapThemeManifest["canvas"]>;
-  topography?: Partial<NonNullable<MapThemeManifest["topography"]>>;
-  roads: Partial<MapThemeManifest["roads"]>;
+  canvas: Partial<MapTheme["canvas"]>;
+  topography?: Partial<NonNullable<MapTheme["topography"]>>;
+  roads: Partial<MapTheme["roads"]>;
 };
 
-const MAPPER_LIGHT_CANVAS: MapThemeManifest["canvas"] = {
+const MAPPER_LIGHT_CANVAS: MapTheme["canvas"] = {
   canvas: "#f1edff",
   surface: "#fcfaff",
   ink: "#211333",
@@ -23,7 +23,7 @@ const MAPPER_LIGHT_CANVAS: MapThemeManifest["canvas"] = {
   grid: "#4c1d951a",
 };
 
-const MAPPER_DARK_CANVAS: MapThemeManifest["canvas"] = {
+const MAPPER_DARK_CANVAS: MapTheme["canvas"] = {
   canvas: "#0d0418",
   surface: "#160923",
   ink: "#f8f5ff",
@@ -34,7 +34,7 @@ const MAPPER_DARK_CANVAS: MapThemeManifest["canvas"] = {
   grid: "#c4b5fd14",
 };
 
-const mapperLight = createMapThemeManifest({
+const mapperLight = mapThemeSdk.createManifest({
   schemaVersion: 1,
   id: "mapper-light",
   name: "Mapper clair",
@@ -77,8 +77,8 @@ function variant(
   description: string,
   mode: "LIGHT" | "DARK",
   overrides: ThemeOverrides,
-): MapThemeManifest {
-  return createMapThemeManifest({
+): MapTheme {
+  return mapThemeSdk.createManifest({
     ...mapperLight,
     id,
     name,
@@ -90,7 +90,7 @@ function variant(
   });
 }
 
-export const BUILT_IN_MAP_THEMES: MapThemeManifest[] = [
+export const BUILT_IN_MAP_THEMES: MapTheme[] = [
   mapperLight,
   variant("mapper-dark", "Mapper sombre", "Le rendu sombre historique de Mapper.", "DARK", {
     canvas: MAPPER_DARK_CANVAS,
@@ -132,13 +132,11 @@ export const BUILT_IN_MAP_THEMES: MapThemeManifest[] = [
   }),
 ];
 
-export type MapTheme = MapThemeManifest;
-
-export function findBuiltInMapTheme(id: string): MapThemeManifest | undefined {
+export function findBuiltInMapTheme(id: string): MapTheme | undefined {
   return BUILT_IN_MAP_THEMES.find((theme) => theme.id === id);
 }
 
-type RoadSurfaceEffect = NonNullable<MapThemeManifest["roads"]["surfaceEffect"]>;
+type RoadSurfaceEffect = NonNullable<MapTheme["roads"]["surfaceEffect"]>;
 
 function themedSurface(effect: RoadSurfaceEffect, surface: "road" | "pedestrian" | "sidewalk" | "cycle", solid: string) {
   const pattern = effect === "ASPHALT"
@@ -155,7 +153,7 @@ function themedSurface(effect: RoadSurfaceEffect, surface: "road" | "pedestrian"
 
 const visibility = (value: boolean | undefined) => value === false ? "0" : "1";
 
-export function mapThemeStyle(theme: MapThemeManifest): CSSProperties {
+export function mapThemeStyle(theme: MapTheme): CSSProperties {
   const topography = theme.topography ?? mapperLight.topography!;
   const defaultRoadEffect = theme.roads.surfaceEffect ?? "NONE";
   const urbanSurface = themedSurface(theme.roads.urbanSurfaceEffect ?? defaultRoadEffect, "road", "var(--map-road-surface)");
@@ -229,8 +227,8 @@ export function mapThemeStyle(theme: MapThemeManifest): CSSProperties {
 export function mapThemeFromRecord(record: {
   id: string;
   manifest: unknown;
-}): MapThemeManifest | null {
-  if (!isMapThemeManifest(record.manifest)) {
+}, sdk: MapThemeSdk = mapThemeSdk): MapTheme | null {
+  if (!sdk.isManifest(record.manifest)) {
     return null;
   }
   return record.manifest.id === record.id ? record.manifest : null;

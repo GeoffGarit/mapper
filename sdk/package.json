@@ -1,11 +1,26 @@
 {
   "name": "@mapper/map-theme-sdk",
   "version": "1.0.0",
+  "description": "Contrat, types et validation des thèmes cartographiques Mapper.",
   "license": "MIT",
   "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
   "exports": {
-    ".": "./index.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./schema": "./schema/map-theme.schema.json",
+    "./package.json": "./package.json"
   },
+  "files": [
+    "src",
+    "schema",
+    "README.md"
+  ],
   "peerDependencies": {
     "zod": "^4.0.0"
   }
