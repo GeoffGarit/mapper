@@ -71,6 +71,14 @@ que par le contrat public `@mapper/map-theme-sdk`. Le validateur du SDK reste
 dans son package distinct et n’a pas vocation à être absorbé par le moteur de
 rendu.
 
+La frontière exporte également l’interface `MapThemeSdk` et son adaptateur
+officiel `mapThemeSdk`. L’interface ne contient aucune référence à Zod : elle
+décrit seulement la version du contrat et les opérations de création, de
+parsing et de garde de type. `mapThemeFromRecord` accepte explicitement une
+implémentation de cette interface, avec `mapThemeSdk` comme valeur par défaut.
+Le moteur peut donc être testé ou embarqué avec un autre adaptateur compatible
+sans couplage à l’implémentation du validateur.
+
 ## Isolation des thèmes
 
 `mapThemeStyle` ne produit que des propriétés préfixées par `--map-`. Mapper

@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
   BUILT_IN_MAP_THEMES,
   findBuiltInMapTheme,
   mapThemeFromRecord,
+  mapThemeSdk,
   mapThemeStyle,
+  type MapTheme,
+  type MapThemeSdk,
 } from "@mapper/map-renderer";
 import {
   createMapThemeManifest,
@@ -16,6 +22,12 @@ import {
 const mapperLight = BUILT_IN_MAP_THEMES[0];
 
 describe("map theme SDK", () => {
+  it("keeps the package schema synchronized with the public web copy", () => {
+    const packageSchema = readFileSync(fileURLToPath(new URL("../sdk/schema/map-theme.schema.json", import.meta.url)), "utf8");
+    const publicSchema = readFileSync(fileURLToPath(new URL("../public/map-theme.schema.json", import.meta.url)), "utf8");
+    expect(packageSchema).toBe(publicSchema);
+  });
+
   it("ships ten named light and dark themes", () => {
     expect(BUILT_IN_MAP_THEMES).toHaveLength(10);
     expect(BUILT_IN_MAP_THEMES.map((theme) => theme.id)).toEqual([
@@ -36,6 +48,20 @@ describe("map theme SDK", () => {
     expect(parseMapThemeManifest(mapperLight)).toEqual(mapperLight);
     expect(createMapThemeManifest(mapperLight)).toEqual(mapperLight);
     expect(() => parseMapThemeManifest({ ...mapperLight, schemaVersion: 2 })).toThrow();
+  });
+
+  it("exposes a package-neutral interface for the theme SDK", () => {
+    expect(mapThemeSdk.version).toBe(MAP_THEME_SDK_VERSION);
+    expect(mapThemeSdk.isManifest(mapperLight)).toBe(true);
+    expect(mapThemeSdk.createManifest(mapperLight)).toEqual(mapperLight);
+    expect(mapThemeSdk.parseManifest(mapperLight)).toEqual(mapperLight);
+
+    const externallyValidated = { id: "external-theme" } as MapTheme;
+    const externalSdk: MapThemeSdk = {
+      ...mapThemeSdk,
+      isManifest: (input: unknown): input is MapTheme => input === externallyValidated,
+    };
+    expect(mapThemeFromRecord({ id: "external-theme", manifest: externallyValidated }, externalSdk)).toBe(externallyValidated);
   });
 
   it("maps the canvas, topography and infrastructure to renderer-only tokens", () => {

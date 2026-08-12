@@ -56,7 +56,7 @@ export function AdminMapThemeManager({
     <section className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Cartographie</p><h1 className="mt-2 font-display text-3xl tracking-[-0.04em]">Thèmes de carte</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted">Émulez la topographie et les infrastructures sur le socle Mapper clair ou sombre, puis importez des thèmes compatibles avec le SDK.</p></div>
-        <div className="flex gap-2"><a className="rounded-xl border px-3 py-2 text-xs font-semibold text-muted hover:text-accent" href="/map-theme-sdk.md">Documentation SDK</a><a className="rounded-xl border px-3 py-2 text-xs font-semibold text-muted hover:text-accent" href="/map-theme.schema.json">Schéma JSON</a></div>
+        <div className="flex flex-wrap gap-2"><a className="rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-white" href="/sdk/editor">Éditeur graphique</a><a className="rounded-xl border px-3 py-2 text-xs font-semibold text-muted hover:text-accent" href="/sdk">SDK</a><a className="rounded-xl border px-3 py-2 text-xs font-semibold text-muted hover:text-accent" href="/map-theme.schema.json">Schéma JSON</a></div>
       </div>
 
       <div className="grid gap-4 rounded-2xl border bg-canvas/40 p-4 lg:grid-cols-[1fr_auto]">

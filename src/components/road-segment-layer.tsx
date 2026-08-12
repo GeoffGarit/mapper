@@ -810,7 +810,7 @@ function crosswalkDescriptors(intersection: RoadIntersection, directions: Inters
 function crosswalkGeometry(descriptor: CrosswalkDescriptor): CrosswalkGeometry {
   const { source, target } = descriptor;
   const targetTotalWidth = roadPresetWidthMeters(target.road.preset);
-  const targetRoadwayWidth = targetTotalWidth - Number(target.road.preset.sidewalkLeft) * 1.8 - Number(target.road.preset.sidewalkRight) * 1.8;
+  const targetRoadwayWidth = curbToCurbWidth(target.road.preset);
   const crossingFactor = Math.max(0.5, Math.abs(source.unit.x * target.unit.y - source.unit.y * target.unit.x));
   const crossingLength = targetRoadwayWidth / crossingFactor;
   const stripeCount = Math.max(2, Math.floor(crossingLength / 0.8));
@@ -823,9 +823,9 @@ function crosswalkGeometry(descriptor: CrosswalkDescriptor): CrosswalkGeometry {
   };
 }
 
-function corridorPolygon(center: Point, direction: IntersectionDirection, length: number): Point[] {
+function corridorPolygon(center: Point, direction: IntersectionDirection, length: number, width: number): Point[] {
   const halfLength = length / 2;
-  const halfWidth = roadPresetWidthMeters(direction.road.preset) / 2;
+  const halfWidth = width / 2;
   const normal = { x: -direction.unit.y, y: direction.unit.x };
   return [
     { x: center.x - direction.unit.x * halfLength - normal.x * halfWidth, y: center.y - direction.unit.y * halfLength - normal.y * halfWidth },
@@ -833,6 +833,126 @@ function corridorPolygon(center: Point, direction: IntersectionDirection, length
     { x: center.x + direction.unit.x * halfLength + normal.x * halfWidth, y: center.y + direction.unit.y * halfLength + normal.y * halfWidth },
     { x: center.x - direction.unit.x * halfLength + normal.x * halfWidth, y: center.y - direction.unit.y * halfLength + normal.y * halfWidth },
   ];
+}
+
+type IntersectionArm = { direction: IntersectionDirection; unit: Point };
+
+const crossProduct = (first: Point, second: Point) => first.x * second.y - first.y * second.x;
+
+function offsetLineIntersection(center: Point, first: IntersectionArm, firstOffset: Point, second: IntersectionArm, secondOffset: Point) {
+  const firstBase = { x: center.x + firstOffset.x, y: center.y + firstOffset.y };
+  const secondBase = { x: center.x + secondOffset.x, y: center.y + secondOffset.y };
+  const denominator = crossProduct(first.unit, second.unit);
+  const delta = { x: secondBase.x - firstBase.x, y: secondBase.y - firstBase.y };
+  const firstDistance = crossProduct(delta, second.unit) / denominator;
+  const secondDistance = crossProduct(delta, first.unit) / denominator;
+  return {
+    firstDistance,
+    point: {
+      x: firstBase.x + first.unit.x * firstDistance,
+      y: firstBase.y + first.unit.y * firstDistance,
+    },
+    secondDistance,
+  };
+}
+
+function sidewalkOnArmSide(arm: IntersectionArm, side: "left" | "right") {
+  const aligned = arm.unit.x * arm.direction.unit.x + arm.unit.y * arm.direction.unit.y > 0;
+  if (side === "left") return aligned ? arm.direction.road.preset.sidewalkLeft : arm.direction.road.preset.sidewalkRight;
+  return aligned ? arm.direction.road.preset.sidewalkRight : arm.direction.road.preset.sidewalkLeft;
+}
+
+function intersectionSidewalkCorners(point: Point, directions: IntersectionDirection[]) {
+  const uniqueArms = new Map<number, IntersectionArm>();
+  directions.forEach((direction) => direction.arms.forEach((unit) => {
+    const angle = Math.atan2(unit.y, unit.x);
+    uniqueArms.set(Math.round(angle * 100_000), { direction, unit });
+  }));
+  const arms = [...uniqueArms.values()].sort((first, second) => Math.atan2(first.unit.y, first.unit.x) - Math.atan2(second.unit.y, second.unit.x));
+  return arms.flatMap((first, index) => {
+    const second = arms[(index + 1) % arms.length];
+    const firstAngle = Math.atan2(first.unit.y, first.unit.x);
+    const secondAngle = Math.atan2(second.unit.y, second.unit.x);
+    const angle = positiveModulo(secondAngle - firstAngle, Math.PI * 2);
+    if (angle < 0.1 || angle >= Math.PI - 0.01 || !sidewalkOnArmSide(first, "left") || !sidewalkOnArmSide(second, "right")) return [];
+
+    const firstLeft = { x: -first.unit.y, y: first.unit.x };
+    const secondRight = { x: second.unit.y, y: -second.unit.x };
+    const firstOuter = roadPresetWidthMeters(first.direction.road.preset) / 2;
+    const secondOuter = roadPresetWidthMeters(second.direction.road.preset) / 2;
+    const firstInner = firstOuter - 1.8;
+    const secondInner = secondOuter - 1.8;
+    const innerCorner = offsetLineIntersection(
+      point,
+      first,
+      { x: firstLeft.x * firstInner, y: firstLeft.y * firstInner },
+      second,
+      { x: secondRight.x * secondInner, y: secondRight.y * secondInner },
+    );
+    const outerCorner = offsetLineIntersection(
+      point,
+      first,
+      { x: firstLeft.x * firstOuter, y: firstLeft.y * firstOuter },
+      second,
+      { x: secondRight.x * secondOuter, y: secondRight.y * secondOuter },
+    );
+    /* v8 ignore next -- adjacent arms point away from the junction, so their corner is always ahead */
+    if (innerCorner.firstDistance < -0.001 || innerCorner.secondDistance < -0.001) return [];
+
+    const firstBaseDistance = outerCorner.firstDistance - innerCorner.firstDistance;
+    const secondBaseDistance = outerCorner.secondDistance - innerCorner.secondDistance;
+    const tangentDistance = (firstBaseDistance + secondBaseDistance) / 2;
+    const firstStation = innerCorner.firstDistance + tangentDistance;
+    const secondStation = innerCorner.secondDistance + tangentDistance;
+    const radius = tangentDistance * Math.tan(angle / 2);
+    const controlDistance = 4 / 3 * radius * Math.tan(angle / 4);
+    const firstTangent = {
+      x: point.x + firstLeft.x * firstInner + first.unit.x * firstStation,
+      y: point.y + firstLeft.y * firstInner + first.unit.y * firstStation,
+    };
+    const secondTangent = {
+      x: point.x + secondRight.x * secondInner + second.unit.x * secondStation,
+      y: point.y + secondRight.y * secondInner + second.unit.y * secondStation,
+    };
+    const firstControl = {
+      x: firstTangent.x - first.unit.x * controlDistance,
+      y: firstTangent.y - first.unit.y * controlDistance,
+    };
+    const secondControl = {
+      x: secondTangent.x - second.unit.x * controlDistance,
+      y: secondTangent.y - second.unit.y * controlDistance,
+    };
+    const outerExtension = Math.min(0.8, Math.max(0, angle - Math.PI / 2) * 2.5);
+    const firstOuterPoint = {
+      x: point.x + firstLeft.x * firstOuter + first.unit.x * (outerCorner.firstDistance + outerExtension),
+      y: point.y + firstLeft.y * firstOuter + first.unit.y * (outerCorner.firstDistance + outerExtension),
+    };
+    const secondOuterPoint = {
+      x: point.x + secondRight.x * secondOuter + second.unit.x * (outerCorner.secondDistance + outerExtension),
+      y: point.y + secondRight.y * secondOuter + second.unit.y * (outerCorner.secondDistance + outerExtension),
+    };
+    const extended = outerExtension > 0.001;
+    const innerCurve = `M${svgNumber(firstTangent.x)} ${svgNumber(firstTangent.y)}C${svgNumber(firstControl.x)} ${svgNumber(firstControl.y)} ${svgNumber(secondControl.x)} ${svgNumber(secondControl.y)} ${svgNumber(secondTangent.x)} ${svgNumber(secondTangent.y)}`;
+    return [{
+      d: extended
+        ? `${innerCurve}L${svgNumber(secondOuterPoint.x)} ${svgNumber(secondOuterPoint.y)}Q${svgNumber(outerCorner.point.x)} ${svgNumber(outerCorner.point.y)} ${svgNumber(firstOuterPoint.x)} ${svgNumber(firstOuterPoint.y)}Z`
+        : `${innerCurve}L${svgNumber(outerCorner.point.x)} ${svgNumber(outerCorner.point.y)}Z`,
+      extended,
+      radius,
+    }];
+  });
+}
+
+function SidewalkCornerLayer({ directions, point }: { directions: IntersectionDirection[]; point: Point }) {
+  return intersectionSidewalkCorners(point, directions).map((corner, cornerIndex) => <path
+    d={corner.d}
+    data-road-sidewalk-corner="tangent-curve"
+    data-road-sidewalk-corner-extended={corner.extended || undefined}
+    data-road-sidewalk-corner-radius={svgNumber(corner.radius)}
+    fill={SIDEWALK_SURFACE}
+    filter={SIDEWALK_SURFACE_FILTER}
+    key={`sidewalk-corner-${cornerIndex}`}
+  />);
 }
 
 function clippedPolygon(subject: Point[], clip: Point[]): Point[] {
@@ -946,6 +1066,12 @@ function roadwayWidth(preset: RoadPresetData) {
     - Number(preset.category === "RURAL") * cycleCount;
 }
 
+// Keeps cycle tracks inside the junction while preserving the outer sidewalk bands.
+function curbToCurbWidth(preset: RoadPresetData) {
+  return roadPresetWidthMeters(preset)
+    - (Number(preset.sidewalkLeft) + Number(preset.sidewalkRight)) * 1.8;
+}
+
 export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, roads }: { intersections: RoadIntersection[]; pedestrianDebug: boolean; roadDebug: boolean; roads: RoadSegmentData[] }) {
   const roundaboutBounds = roundaboutClearances(roads);
   const roundaboutIntersections = intersections.filter((intersection) => intersection.roadIds.some((id) => roads.find((road) => road.id === id)?.preset.id.endsWith("-roundabout")));
@@ -1031,7 +1157,10 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
         return [{
           first,
           key: `road-contact-${intersectionIndex}-${firstIndex}-${secondIndex}`,
-          points: clippedPolygon(corridorPolygon(intersection.point, first, surfaceLength), corridorPolygon(intersection.point, second, surfaceLength)),
+          points: clippedPolygon(
+            corridorPolygon(intersection.point, first, surfaceLength, curbToCurbWidth(first.road.preset)),
+            corridorPolygon(intersection.point, second, surfaceLength, curbToCurbWidth(second.road.preset)),
+          ),
           second,
         }];
       }));
@@ -1040,6 +1169,7 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
       return <g data-road-intersection="patterned-surface" key={`road-intersection-surface-${intersectionIndex}`}>
         {contacts.map((contact) => <polygon
           data-road-intersection-surface="true"
+          data-road-intersection-curb-boundary="true"
           data-road-intersection-outline-clearance="true"
           fill={intersectionSurface}
           key={contact.key}
@@ -1053,30 +1183,35 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
           opacity={roadPavingOpacityForPresets(...intersectionPresets)}
           polygons={contacts.map((contact) => contact.points)}
         />
+        {!intersection.crosswalk ? <SidewalkCornerLayer directions={directions} point={intersection.point} /> : null}
       </g>;
     })}
     {regularIntersections.filter((intersection) => intersection.degree > 2 && intersection.crosswalk).flatMap((intersection, intersectionIndex) => {
       const directions = intersectionDirections(intersection, roads);
       const crossings = crosswalkDescriptors(intersection, directions).map(crosswalkGeometry);
-      return <g data-road-crosswalk-junction="true" key={`crosswalk-junction-${intersectionIndex}`} opacity={CROSSWALK_OPACITY}>
+      return <g data-road-crosswalk-junction="true" key={`crosswalk-junction-${intersectionIndex}`}>
+        <g data-road-crosswalk-underlay="true" opacity={CROSSWALK_OPACITY}>
         {crossings.map(({ active, center, connectionLength, pedestrianWidth, source }, directionIndex) => {
           const halfConnection = connectionLength / 2 + (active ? 0.16 : 0.42);
-          const connectionWidth = pedestrianWidth + (active ? 0.08 : 0.28);
-          return <line data-road-sidewalk-active={active} data-road-sidewalk-connection="true" key={`sidewalk-connection-${directionIndex}`} stroke={SIDEWALK_SURFACE} strokeLinecap="butt" strokeWidth={svgNumber(connectionWidth)} x1={svgNumber(center.x - source.unit.x * halfConnection)} x2={svgNumber(center.x + source.unit.x * halfConnection)} y1={svgNumber(center.y - source.unit.y * halfConnection)} y2={svgNumber(center.y + source.unit.y * halfConnection)} />;
+          return <line data-road-sidewalk-active={active} data-road-sidewalk-connection="true" key={`sidewalk-connection-${directionIndex}`} stroke={SIDEWALK_SURFACE} strokeLinecap="butt" strokeWidth={svgNumber(pedestrianWidth)} x1={svgNumber(center.x - source.unit.x * halfConnection)} x2={svgNumber(center.x + source.unit.x * halfConnection)} y1={svgNumber(center.y - source.unit.y * halfConnection)} y2={svgNumber(center.y + source.unit.y * halfConnection)} />;
         })}
-        {crossings.filter(({ active }) => active).map(({ center, connectionLength, pedestrianWidth, source }, directionIndex) => {
-          const halfBackground = connectionLength / 2 + 0.18;
-          return <line data-road-crosswalk-background="true" key={`crosswalk-background-${directionIndex}`} stroke={roadSurfaceForPreset(source.road.preset)} strokeLinecap="butt" strokeWidth={svgNumber(pedestrianWidth + 0.16)} x1={svgNumber(center.x - source.unit.x * halfBackground)} x2={svgNumber(center.x + source.unit.x * halfBackground)} y1={svgNumber(center.y - source.unit.y * halfBackground)} y2={svgNumber(center.y + source.unit.y * halfBackground)} />;
+        {crossings.filter(({ active }) => active).map(({ center, halfCrossing, pedestrianWidth, source, target }, directionIndex) => {
+          const halfBackground = halfCrossing + 0.18;
+          return <line data-road-crosswalk-background="true" data-road-crosswalk-target={target.road.id} key={`crosswalk-background-${directionIndex}`} stroke={roadSurfaceForPreset(target.road.preset)} strokeLinecap="butt" strokeWidth={svgNumber(pedestrianWidth)} x1={svgNumber(center.x - source.unit.x * halfBackground)} x2={svgNumber(center.x + source.unit.x * halfBackground)} y1={svgNumber(center.y - source.unit.y * halfBackground)} y2={svgNumber(center.y + source.unit.y * halfBackground)} />;
         })}
+        </g>
+        <g data-road-crosswalk-markings="true" opacity={CROSSWALK_OPACITY}>
         {crossings.filter(({ active }) => active).map(({ center, halfCrossing, pedestrianWidth, source, stripeCount, stripeStep, target }, directionIndex) =>
           <g data-crosswalk-center={`${svgNumber(center.x)},${svgNumber(center.y)}`} data-crosswalk-width={svgNumber(pedestrianWidth)} data-road-crosswalk="true" key={`crosswalk-${directionIndex}`}>
             {Array.from({ length: stripeCount }, (_, stripe) => {
             const distance = -halfCrossing + (stripe + 0.5) * stripeStep;
             const stripeCenter = { x: center.x + source.unit.x * distance, y: center.y + source.unit.y * distance };
-            const stripeHalfLength = pedestrianWidth * 0.48;
+            const stripeHalfLength = pedestrianWidth / 2;
             return <line data-road-crosswalk-stripe="true" key={stripe} opacity="0.95" stroke={LANE_MARKING} strokeLinecap="butt" strokeWidth={svgNumber(stripeStep * 0.48)} x1={svgNumber(stripeCenter.x - target.unit.x * stripeHalfLength)} x2={svgNumber(stripeCenter.x + target.unit.x * stripeHalfLength)} y1={svgNumber(stripeCenter.y - target.unit.y * stripeHalfLength)} y2={svgNumber(stripeCenter.y + target.unit.y * stripeHalfLength)} />;
           })}
           </g>)}
+        </g>
+        <SidewalkCornerLayer directions={directions} point={intersection.point} />
       </g>;
     })}
     {roundaboutIntersections.flatMap((intersection, intersectionIndex) => {
@@ -1105,11 +1240,11 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
         const stripeStep = crossingLength / stripeCount;
         return <g data-road-roundabout-crosswalk="true" key={`roundabout-crosswalk-${intersectionIndex}-${roadIndex}`} opacity={CROSSWALK_OPACITY}>
           <line data-road-roundabout-approach-clearance="true" stroke={roadSurfaceForPreset(target.preset)} strokeLinecap="butt" strokeWidth={svgNumber(roadPresetWidthMeters(target.preset))} x1={svgNumber(intersection.point.x)} x2={svgNumber(center.x)} y1={svgNumber(intersection.point.y)} y2={svgNumber(center.y)} />
-          <line data-road-crosswalk-background="true" stroke={roadSurfaceForPreset(target.preset)} strokeLinecap="butt" strokeWidth="1.96" x1={svgNumber(center.x - pedestrian.x * (crossingLength / 2 + 0.18))} x2={svgNumber(center.x + pedestrian.x * (crossingLength / 2 + 0.18))} y1={svgNumber(center.y - pedestrian.y * (crossingLength / 2 + 0.18))} y2={svgNumber(center.y + pedestrian.y * (crossingLength / 2 + 0.18))} />
+          <line data-road-crosswalk-background="true" stroke={roadSurfaceForPreset(target.preset)} strokeLinecap="butt" strokeWidth="1.8" x1={svgNumber(center.x - pedestrian.x * (crossingLength / 2 + 0.18))} x2={svgNumber(center.x + pedestrian.x * (crossingLength / 2 + 0.18))} y1={svgNumber(center.y - pedestrian.y * (crossingLength / 2 + 0.18))} y2={svgNumber(center.y + pedestrian.y * (crossingLength / 2 + 0.18))} />
           {Array.from({ length: stripeCount }, (_, stripe) => {
             const position = -crossingLength / 2 + (stripe + 0.5) * stripeStep;
             const stripeCenter = { x: center.x + pedestrian.x * position, y: center.y + pedestrian.y * position };
-            return <line data-road-crosswalk-stripe="true" key={stripe} stroke={LANE_MARKING} strokeLinecap="butt" strokeWidth={svgNumber(stripeStep * 0.48)} x1={svgNumber(stripeCenter.x - targetDirection.unit.x * 0.86)} x2={svgNumber(stripeCenter.x + targetDirection.unit.x * 0.86)} y1={svgNumber(stripeCenter.y - targetDirection.unit.y * 0.86)} y2={svgNumber(stripeCenter.y + targetDirection.unit.y * 0.86)} />;
+            return <line data-road-crosswalk-stripe="true" key={stripe} stroke={LANE_MARKING} strokeLinecap="butt" strokeWidth={svgNumber(stripeStep * 0.48)} x1={svgNumber(stripeCenter.x - targetDirection.unit.x * 0.9)} x2={svgNumber(stripeCenter.x + targetDirection.unit.x * 0.9)} y1={svgNumber(stripeCenter.y - targetDirection.unit.y * 0.9)} y2={svgNumber(stripeCenter.y + targetDirection.unit.y * 0.9)} />;
           })}
         </g>;
       });
@@ -1124,7 +1259,7 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
     {pedestrianDebug ? regularIntersections.filter((intersection) => intersection.degree > 2 && intersection.crosswalk).flatMap((intersection, intersectionIndex) => {
       const directions = intersectionDirections(intersection, roads);
       return crosswalkDescriptors(intersection, directions).filter(({ active }) => active).map(({ center, source, target }, directionIndex) => {
-        const targetWidth = roadPresetWidthMeters(target.road.preset) - Number(target.road.preset.sidewalkLeft) * 1.8 - Number(target.road.preset.sidewalkRight) * 1.8;
+        const targetWidth = curbToCurbWidth(target.road.preset);
         const halfWidth = targetWidth / Math.max(0.5, Math.abs(source.unit.x * target.unit.y - source.unit.y * target.unit.x)) / 2;
         return <path d={`M${svgNumber(center.x - source.unit.x * halfWidth)} ${svgNumber(center.y - source.unit.y * halfWidth)}L${svgNumber(center.x + source.unit.x * halfWidth)} ${svgNumber(center.y + source.unit.y * halfWidth)}`} data-road-debug="pedestrian-crosswalk" fill="none" key={`pedestrian-crosswalk-${intersectionIndex}-${directionIndex}`} stroke="#c084fc" strokeDasharray="1.5 1.5" strokeWidth="0.65" />;
       });
