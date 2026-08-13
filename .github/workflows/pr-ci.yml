@@ -156,11 +156,6 @@ jobs:
       name: ${{ vars.COVERAGE_ENVIRONMENT || 'github-pages' }}
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Récupérer le modèle de la page d'accueil
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.base_ref }}
-
       - name: Supprimer l'artefact de la PR fermée
         if: github.event.action == 'closed'
         uses: actions/github-script@v9
@@ -268,7 +263,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${SITE_DIRECTORY}/coverage"
-          cp coverage-pages/index.html "${SITE_DIRECTORY}/index.html"
+          printf '%s\n' '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rapports de couverture Mapper</title></head><body><main><h1>Rapports de couverture Mapper</h1><p>Chaque rapport est accessible depuis le commentaire automatique de sa pull request.</p></main></body></html>' > "${SITE_DIRECTORY}/index.html"
           touch "${SITE_DIRECTORY}/.nojekyll"
 
           while IFS=$'\t' read -r archive pr_number; do
