@@ -11,7 +11,7 @@ export default function SdkLayout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-5">
             <Link className="font-display text-2xl tracking-[-0.04em]" href="/">Mapper</Link>
             <span className="hidden h-5 border-l sm:block" />
-            <Link className="text-sm font-semibold text-muted hover:text-accent" href="/sdk">SDK de thèmes</Link>
+            <Link className="text-sm font-semibold text-muted hover:text-accent" href="/sdk">SDK Mapper</Link>
           </div>
           <div className="flex items-center gap-2">
             <Link className="rounded-xl px-3 py-2 text-xs font-semibold text-muted hover:bg-surface hover:text-accent" href="/sdk/editor">Éditeur</Link>

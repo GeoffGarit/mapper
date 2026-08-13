@@ -34,14 +34,19 @@ export function roundaboutPoints(center: Point, innerRadius: number, roadWidth: 
   return points;
 }
 
-function pointSegmentDistance(point: Point, start: Point, end: Point): number {
+const ROAD_INTERSECTION_TOLERANCE = 0.001;
+
+function pointSegmentProjection(point: Point, start: Point, end: Point) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return Math.hypot(point.x - start.x, point.y - start.y);
+  if (lengthSquared === 0) return { distance: Math.hypot(point.x - start.x, point.y - start.y), point: start };
   const ratio = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
-  return Math.hypot(point.x - (start.x + ratio * dx), point.y - (start.y + ratio * dy));
+  const projected = { x: start.x + ratio * dx, y: start.y + ratio * dy };
+  return { distance: Math.hypot(point.x - projected.x, point.y - projected.y), point: projected };
 }
+
+const pointSegmentDistance = (point: Point, start: Point, end: Point) => pointSegmentProjection(point, start, end).distance;
 
 export function roadContainsPoint(road: RoadSegmentData, point: Point): boolean {
   const tolerance = Math.max(3, road.preset.category === "PEDESTRIAN" ? 3 : 5);
@@ -53,11 +58,22 @@ function roadPassesExactlyThrough(road: RoadSegmentData, point: Point): boolean 
 }
 
 function segmentIntersection(a: Point, b: Point, c: Point, d: Point): Point | null {
+  const endpointContact = [
+    { endpoint: a, ...pointSegmentProjection(a, c, d) },
+    { endpoint: b, ...pointSegmentProjection(b, c, d) },
+    { endpoint: c, ...pointSegmentProjection(c, a, b) },
+    { endpoint: d, ...pointSegmentProjection(d, a, b) },
+  ].sort((first, second) => first.distance - second.distance)[0];
+  const tolerantContact = endpointContact.distance < ROAD_INTERSECTION_TOLERANCE
+    ? endpointContact.endpoint
+    : null;
   const denominator = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
   if (Math.abs(denominator) < 1e-8) return null;
   const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / denominator;
   const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / denominator;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } : null;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1
+    ? { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }
+    : tolerantContact;
 }
 
 const pedestrianAccess = (road: RoadSegmentData) => road.preset.category === "PEDESTRIAN" || road.preset.sidewalkLeft || road.preset.sidewalkRight;
@@ -289,30 +305,51 @@ function offsetSnapPolyline(points: Point[], offset: number): Point[] {
   });
 }
 
+type RoadSnapPolyline = { lineOffset: number; points: Point[]; road: RoadSegmentData };
+
+const roadSnapPolylineCache = new WeakMap<RoadSegmentData, { all: RoadSnapPolyline[]; centerline: RoadSnapPolyline[] }>();
+
+function roadSnapPolylines(road: RoadSegmentData, centerlineOnly: boolean): RoadSnapPolyline[] {
+  const cached = roadSnapPolylineCache.get(road);
+  if (cached) return centerlineOnly ? cached.centerline : cached.all;
+  const centerline = [{ lineOffset: 0, points: road.points, road }];
+  const all = roadSnapOffsets(road.preset).map((lineOffset) => ({
+    lineOffset,
+    points: lineOffset === 0 ? road.points : offsetSnapPolyline(road.points, lineOffset),
+    road,
+  }));
+  roadSnapPolylineCache.set(road, { all, centerline });
+  return centerlineOnly ? centerline : all;
+}
+
 export function nearestRoadSnap(roads: RoadSegmentData[], point: Point, maximumDistance: number, excludedRoadIds: string[] = [], centerlineOnly = false): RoadSnapTarget | null {
-  const eligible = roads.filter((road) => !excludedRoadIds.includes(road.id) && road.points.length >= 2).flatMap((road) => (centerlineOnly ? [0] : roadSnapOffsets(road.preset)).map((lineOffset) => ({ road, lineOffset, points: offsetSnapPolyline(road.points, lineOffset) })));
-  const endpoints = eligible.flatMap(({ lineOffset, points, road }) => {
+  const excluded = new Set(excludedRoadIds);
+  const eligible = roads.flatMap((road) => !excluded.has(road.id) && road.points.length >= 2 ? roadSnapPolylines(road, centerlineOnly) : []);
+  let nearestEndpoint: (RoadSnapTarget & { distance: number }) | null = null;
+  eligible.forEach(({ lineOffset, points, road }) => {
     const first = points[0];
     const second = points[1];
     const last = points.at(-1)!;
     const beforeLast = points.at(-2)!;
-    return [
+    const candidates = [
       { point: first, roadId: road.id, endpoint: "START" as const, lineOffset, tangent: { x: second.x - first.x, y: second.y - first.y }, distance: distanceBetween(first, point) },
       { point: last, roadId: road.id, endpoint: "END" as const, lineOffset, tangent: { x: beforeLast.x - last.x, y: beforeLast.y - last.y }, distance: distanceBetween(last, point) },
     ];
-  }).filter((candidate) => candidate.distance <= maximumDistance).sort((left, right) => left.distance - right.distance);
-  if (endpoints[0]) {
-    const target = endpoints[0];
+    candidates.forEach((candidate) => {
+      if (candidate.distance <= maximumDistance && (!nearestEndpoint || candidate.distance < nearestEndpoint.distance)) nearestEndpoint = candidate;
+    });
+  });
+  if (nearestEndpoint) {
+    const target = nearestEndpoint as RoadSnapTarget & { distance: number };
     return { point: target.point, roadId: target.roadId, endpoint: target.endpoint, lineOffset: target.lineOffset, tangent: target.tangent };
   }
-  const projections = eligible.flatMap(({ lineOffset, points, road }) => points.slice(1).map((end, index) => ({
-    ...projectedPointOnSegment(point, points[index], end),
-    roadId: road.id,
-    endpoint: null,
-    lineOffset,
-  }))).filter((candidate) => candidate.distance <= maximumDistance).sort((left, right) => left.distance - right.distance);
-  if (!projections[0]) return null;
-  const target = projections[0];
+  let nearestProjection: (RoadSnapTarget & { distance: number }) | null = null;
+  eligible.forEach(({ lineOffset, points, road }) => points.slice(1).forEach((end, index) => {
+    const candidate = { ...projectedPointOnSegment(point, points[index], end), roadId: road.id, endpoint: null, lineOffset };
+    if (candidate.distance <= maximumDistance && (!nearestProjection || candidate.distance < nearestProjection.distance)) nearestProjection = candidate;
+  }));
+  if (!nearestProjection) return null;
+  const target = nearestProjection as RoadSnapTarget & { distance: number };
   return { point: target.point, roadId: target.roadId, endpoint: target.endpoint, lineOffset: target.lineOffset, tangent: target.tangent };
 }
 
