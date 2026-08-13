@@ -1,5 +1,7 @@
 import { memo } from "react";
 
+import { createPedestrianRoutingPaths } from "@mapper/road-routing";
+
 import { distanceBetween, type Point } from "@/lib/map-viewport";
 import { nearestRoadSnap, roadPolylineLength } from "@/lib/road-network";
 import type { RoadIntersection } from "@/lib/road-network";
@@ -482,7 +484,7 @@ function roundedRoadPoints(points: Point[], roadWidth: number): Point[] {
 function ContinuousRoadGraphic({ endCaps, road }: { endCaps: RoadEndCapVisibility; road: RoadSegmentData }) {
   const preset = road.preset;
   const width = roadPresetWidthMeters(preset);
-  const renderedPoints = roundedRoadPoints(road.points, width);
+  const renderedPoints = preset.id.endsWith("-roundabout") ? road.points : roundedRoadPoints(road.points, width);
   const laneWidth = LANE_WIDTHS[preset.category];
   const backwardWidth = preset.lanesBackward * laneWidth;
   const forwardWidth = preset.lanesForward * laneWidth;
@@ -506,12 +508,14 @@ function ContinuousRoadGraphic({ endCaps, road }: { endCaps: RoadEndCapVisibilit
   const forwardEmergencyStart = forwardStart + forwardWidth;
   const rightCycleStart = forwardEmergencyStart + forwardEmergency + safety + rightCycleSetback;
   const rightSidewalkStart = rightCycleStart + rightCycleWidth;
+  const closed = preset.id.endsWith("-roundabout");
   const line = (offset: number) => polylineValue(offsetPolyline(renderedPoints, -offset));
-  const band = (start: number, bandWidth: number, color: string, key: string, axis?: "backward" | "forward", filter?: string, opacity?: number | string) => bandWidth > 0 ? <polyline data-road-axis={axis} data-road-band={key} fill="none" filter={filter} key={key} opacity={opacity} points={line(start + bandWidth / 2)} stroke={color} strokeLinecap="butt" strokeLinejoin="round" strokeWidth={bandWidth} /> : null;
+  const linePath = (offset: number) => `M${line(offset).replaceAll(" ", "L")}${closed ? "Z" : ""}`;
+  const band = (start: number, bandWidth: number, color: string, key: string, axis?: "backward" | "forward", filter?: string, opacity?: number | string) => bandWidth > 0 ? <path d={linePath(start + bandWidth / 2)} data-road-axis={axis} data-road-band={key} fill="none" filter={filter} key={key} opacity={opacity} stroke={color} strokeLinecap={closed ? undefined : "butt"} strokeLinejoin="round" strokeWidth={bandWidth} /> : null;
   const barrier = (offset: number, key: string) => <g data-road-feature="safety-barriers" key={key} opacity={BARRIER_OPACITY}>
-    <polyline fill="none" points={line(offset)} stroke="var(--map-road-barrier-outer, #1e293b)" strokeLinejoin="round" strokeWidth="1.35" />
-    <polyline fill="none" points={line(offset)} stroke="var(--map-road-barrier-inner, #cbd5e1)" strokeLinejoin="round" strokeWidth="0.75" />
-    <polyline fill="none" points={line(offset)} stroke="var(--map-road-barrier-stripe, #475569)" strokeDasharray="0.35 2.3" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.05" />
+    <path d={linePath(offset)} fill="none" stroke="var(--map-road-barrier-outer, #1e293b)" strokeLinejoin="round" strokeWidth="1.35" />
+    <path d={linePath(offset)} fill="none" stroke="var(--map-road-barrier-inner, #cbd5e1)" strokeLinejoin="round" strokeWidth="0.75" />
+    <path d={linePath(offset)} fill="none" stroke="var(--map-road-barrier-stripe, #475569)" strokeDasharray="0.35 2.3" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.05" />
   </g>;
   const medianColor = preset.medianType === "GRASS" ? "var(--map-road-median-grass, #4d7c0f)" : preset.medianType === "PLANTED" ? "var(--map-road-median-planted, #166534)" : "var(--map-road-median-paved, #78716c)";
   const roadSurface = roadSurfaceForPreset(preset);
@@ -536,8 +540,8 @@ function ContinuousRoadGraphic({ endCaps, road }: { endCaps: RoadEndCapVisibilit
   ].filter((paving): paving is RoadPavingBand => paving !== null);
   return <g data-road-axis-count={preset.divided && activeDirections === 2 ? 2 : 1} data-road-continuous="true" data-road-render-point-count={renderedPoints.length}>
     <g data-road-feature="schematic-outline">
-      <polyline data-road-edge="left" fill="none" points={line(-width / 2)} stroke={roadOutline} strokeLinejoin="round" strokeWidth={ROAD_OUTLINE_WIDTH} />
-      <polyline data-road-edge="right" fill="none" points={line(width / 2)} stroke={roadOutline} strokeLinejoin="round" strokeWidth={ROAD_OUTLINE_WIDTH} />
+      <path d={linePath(-width / 2)} data-road-edge="left" fill="none" stroke={roadOutline} strokeLinejoin="round" strokeWidth={ROAD_OUTLINE_WIDTH} />
+      <path d={linePath(width / 2)} data-road-edge="right" fill="none" stroke={roadOutline} strokeLinejoin="round" strokeWidth={ROAD_OUTLINE_WIDTH} />
     </g>
     <RoadEndCaps color={roadSurface} outline={roadOutline} points={renderedPoints} sidewalk={preset.sidewalkLeft || preset.sidewalkRight} surfaceFilter={roadSurfaceFilterForPreset(preset)} visibility={endCaps} width={width} />
     {band(leftSidewalkStart, leftSidewalkWidth, SIDEWALK_SURFACE, "left-sidewalk", undefined, SIDEWALK_SURFACE_FILTER)}
@@ -548,11 +552,11 @@ function ContinuousRoadGraphic({ endCaps, road }: { endCaps: RoadEndCapVisibilit
     {band(rightCycleStart, rightCycleWidth, CYCLE_SURFACE, "right-cycle", undefined, CYCLE_SURFACE_FILTER)}
     {band(rightSidewalkStart, rightSidewalkWidth, SIDEWALK_SURFACE, "right-sidewalk", undefined, SIDEWALK_SURFACE_FILTER)}
     <RoadAlignedPaving bands={pavingBands} points={renderedPoints} />
-    {Array.from({ length: Math.max(0, preset.lanesBackward - 1) }, (_, index) => <polyline fill="none" key={`backward-line-${index}`} opacity={LANE_MARKING_OPACITY} points={line(backwardStart + (index + 1) * laneWidth)} stroke={laneMarking} strokeDasharray="var(--map-road-lane-dash, 5 4)" strokeWidth="0.45" />)}
-    {Array.from({ length: Math.max(0, preset.lanesForward - 1) }, (_, index) => <polyline fill="none" key={`forward-line-${index}`} opacity={LANE_MARKING_OPACITY} points={line(forwardStart + (index + 1) * laneWidth)} stroke={laneMarking} strokeDasharray="var(--map-road-lane-dash, 5 4)" strokeWidth="0.45" />)}
-    {!preset.divided && backwardWidth > 0 && forwardWidth > 0 && preset.category !== "PEDESTRIAN" ? <polyline data-road-feature="center-line" fill="none" opacity={CENTER_LINE_OPACITY} points={line(medianStart)} stroke={centerLine} strokeDasharray="var(--map-road-center-dash, 5 4)" strokeWidth="0.6" /> : null}
-    {backwardEmergency > 0 ? <polyline data-road-feature="emergency-lane" fill="none" opacity={LANE_MARKING_OPACITY} points={line(backwardStart)} stroke={laneMarking} strokeWidth="0.55" /> : null}
-    {forwardEmergency > 0 ? <polyline data-road-feature="emergency-lane" fill="none" opacity={LANE_MARKING_OPACITY} points={line(forwardEmergencyStart)} stroke={laneMarking} strokeWidth="0.55" /> : null}
+    {Array.from({ length: Math.max(0, preset.lanesBackward - 1) }, (_, index) => <path d={linePath(backwardStart + (index + 1) * laneWidth)} fill="none" key={`backward-line-${index}`} opacity={LANE_MARKING_OPACITY} stroke={laneMarking} strokeDasharray="var(--map-road-lane-dash, 5 4)" strokeWidth="0.45" />)}
+    {Array.from({ length: Math.max(0, preset.lanesForward - 1) }, (_, index) => <path d={linePath(forwardStart + (index + 1) * laneWidth)} fill="none" key={`forward-line-${index}`} opacity={LANE_MARKING_OPACITY} stroke={laneMarking} strokeDasharray="var(--map-road-lane-dash, 5 4)" strokeWidth="0.45" />)}
+    {!preset.divided && backwardWidth > 0 && forwardWidth > 0 && preset.category !== "PEDESTRIAN" ? <path d={linePath(medianStart)} data-road-feature="center-line" fill="none" opacity={CENTER_LINE_OPACITY} stroke={centerLine} strokeDasharray="var(--map-road-center-dash, 5 4)" strokeWidth="0.6" /> : null}
+    {backwardEmergency > 0 ? <path d={linePath(backwardStart)} data-road-feature="emergency-lane" fill="none" opacity={LANE_MARKING_OPACITY} stroke={laneMarking} strokeWidth="0.55" /> : null}
+    {forwardEmergency > 0 ? <path d={linePath(forwardEmergencyStart)} data-road-feature="emergency-lane" fill="none" opacity={LANE_MARKING_OPACITY} stroke={laneMarking} strokeWidth="0.55" /> : null}
     {showDirections && preset.lanesBackward > 0 ? <PolylineDirectionArrows color={directionArrow} direction="BACKWARD" laneCount={preset.lanesBackward} laneStart={backwardStart} laneWidth={laneWidth} opacity={activeDirections === 1 ? 1 : DIVIDED_ARROW_OPACITY} points={renderedPoints} /> : null}
     {showDirections && preset.lanesForward > 0 ? <PolylineDirectionArrows color={directionArrow} direction="FORWARD" laneCount={preset.lanesForward} laneStart={forwardStart} laneWidth={laneWidth} minimumRepeatCount={preset.id.endsWith("-roundabout") ? 4 : 1} opacity={activeDirections === 1 ? 1 : DIVIDED_ARROW_OPACITY} points={renderedPoints} /> : null}
     {preset.motorway && backwardWidth > 0 ? <>{barrier(backwardEmergencyStart - 0.35, "backward-outer-barrier")}{barrier(medianStart + 0.35, "backward-inner-barrier")}</> : null}
@@ -666,9 +670,16 @@ export const RoadSegmentLayer = memo(function RoadSegmentLayer({ roads, roundabo
 });
 
 function offsetPolyline(points: Point[], offset: number): Point[] {
+  const closed = points.length > 2 && distanceBetween(points[0], points.at(-1)!) < 0.001;
+  const distinctLength = closed ? points.length - 1 : points.length;
   return points.map((point, index) => {
-    const before = points[Math.max(0, index - 1)];
-    const after = points[Math.min(points.length - 1, index + 1)];
+    const logicalIndex = closed && index === points.length - 1 ? 0 : index;
+    const before = closed
+      ? points[(logicalIndex - 1 + distinctLength) % distinctLength]
+      : points[Math.max(0, index - 1)];
+    const after = closed
+      ? points[(logicalIndex + 1) % distinctLength]
+      : points[Math.min(points.length - 1, index + 1)];
     const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
     return { x: point.x - (after.y - before.y) / length * offset, y: point.y + (after.x - before.x) / length * offset };
   });
@@ -1134,6 +1145,7 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
   const roundaboutBounds = roundaboutClearances(roads);
   const roundaboutIntersections = intersections.filter((intersection) => intersection.roadIds.some((id) => roads.find((road) => road.id === id)?.preset.id.endsWith("-roundabout")));
   const regularIntersections = intersections.filter((intersection) => !roundaboutIntersections.includes(intersection) && !roundaboutBounds.some((bounds) => distanceBetween(bounds.center, intersection.point) < bounds.radius + bounds.roadWidth));
+  const pedestrianRoutingPaths = pedestrianDebug ? createPedestrianRoutingPaths(roads) : [];
   const explicitConnections = new Set(intersections.flatMap((intersection) => intersection.roadIds.flatMap((first, firstIndex) => intersection.roadIds.slice(firstIndex + 1).map((second) => [first, second].sort().join(":")))));
   const lateralContacts = roads.flatMap((source) => [source.points[0], source.points.at(-1)!].flatMap((endpoint, endpointIndex) => roads.flatMap((target) => {
     if (source.id === target.id || source.preset.id === target.preset.id || explicitConnections.has([source.id, target.id].sort().join(":"))) return [];
@@ -1282,27 +1294,48 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
       const radial = { x: radialDelta.x / radialLength, y: radialDelta.y / radialLength };
       const pedestrian = { x: -radial.y, y: radial.x };
       const outerOffset = roadPresetWidthMeters(roundabout.preset) / 2 - 0.9;
-      const outerSidewalkPoint = { x: intersection.point.x + radial.x * outerOffset, y: intersection.point.y + radial.y * outerOffset };
       return intersection.roadIds.flatMap((id, roadIndex) => {
         const target = roads.find((road) => road.id === id)!;
         if (target.preset.id.endsWith("-roundabout") || target.preset.category === "PEDESTRIAN") return [];
         const targetDirection = intersectionDirections({ ...intersection, roadIds: [target.id] }, roads)[0]!;
         const signedCrossing = targetDirection.unit.x * pedestrian.y - targetDirection.unit.y * pedestrian.x;
         if (Math.abs(signedCrossing) < 0.1) return [];
-        const outerDelta = { x: outerSidewalkPoint.x - intersection.point.x, y: outerSidewalkPoint.y - intersection.point.y };
-        const distanceAlongTarget = (outerDelta.x * pedestrian.y - outerDelta.y * pedestrian.x) / signedCrossing;
-        const center = { x: intersection.point.x + targetDirection.unit.x * distanceAlongTarget, y: intersection.point.y + targetDirection.unit.y * distanceAlongTarget };
-        const crossingFactor = Math.max(0.5, Math.abs(signedCrossing));
-        const crossingLength = roadwayWidth(target.preset) / crossingFactor;
+        const targetWidth = roadPresetWidthMeters(target.preset);
+        const leftRoadwayOffset = -targetWidth / 2 + (target.preset.sidewalkLeft ? 1.8 : 0);
+        const rightRoadwayOffset = targetWidth / 2 - (target.preset.sidewalkRight ? 1.8 : 0);
+        const crossingPositions = [-leftRoadwayOffset / signedCrossing, -rightRoadwayOffset / signedCrossing].sort((first, second) => first - second);
+        const outerRadius = radialLength + outerOffset;
+        const crossingLength = crossingPositions[1] - crossingPositions[0];
         const stripeCount = Math.max(2, Math.floor(crossingLength / 0.8));
         const stripeStep = crossingLength / stripeCount;
+        const arcPoint = (position: number, radius = outerRadius) => {
+          const angle = position / outerRadius;
+          return {
+            x: bounds.center.x + (radial.x * Math.cos(angle) + pedestrian.x * Math.sin(angle)) * radius,
+            y: bounds.center.y + (radial.y * Math.cos(angle) + pedestrian.y * Math.sin(angle)) * radius,
+          };
+        };
+        const arcSampleCount = Math.max(3, stripeCount * 2 + 1);
+        const arcPoints = Array.from({ length: arcSampleCount }, (_, index) => {
+          const ratio = index / (arcSampleCount - 1);
+          return arcPoint(crossingPositions[0] + crossingLength * ratio);
+        });
         return <g data-road-roundabout-crosswalk="true" key={`roundabout-crosswalk-${intersectionIndex}-${roadIndex}`} opacity={CROSSWALK_OPACITY}>
-          <line data-road-roundabout-approach-clearance="true" stroke={roadSurfaceForPreset(target.preset)} strokeLinecap="butt" strokeWidth={svgNumber(roadPresetWidthMeters(target.preset))} x1={svgNumber(intersection.point.x)} x2={svgNumber(center.x)} y1={svgNumber(intersection.point.y)} y2={svgNumber(center.y)} />
-          <line data-road-crosswalk-background="true" stroke={roadSurfaceForPreset(target.preset)} strokeLinecap="butt" strokeWidth="1.8" x1={svgNumber(center.x - pedestrian.x * (crossingLength / 2 + 0.18))} x2={svgNumber(center.x + pedestrian.x * (crossingLength / 2 + 0.18))} y1={svgNumber(center.y - pedestrian.y * (crossingLength / 2 + 0.18))} y2={svgNumber(center.y + pedestrian.y * (crossingLength / 2 + 0.18))} />
+          <path
+            d={`M${polylineValue(arcPoints).replaceAll(" ", "L")}`}
+            data-road-crosswalk-background="true"
+            data-road-roundabout-crosswalk-path="sidewalk-arc"
+            fill="none"
+            stroke={roadSurfaceForPreset(roundabout.preset)}
+            strokeLinecap="butt"
+            strokeLinejoin="round"
+            strokeWidth="1.8"
+          />
           {Array.from({ length: stripeCount }, (_, stripe) => {
-            const position = -crossingLength / 2 + (stripe + 0.5) * stripeStep;
-            const stripeCenter = { x: center.x + pedestrian.x * position, y: center.y + pedestrian.y * position };
-            return <line data-road-crosswalk-stripe="true" key={stripe} stroke={LANE_MARKING} strokeLinecap="butt" strokeWidth={svgNumber(stripeStep * 0.48)} x1={svgNumber(stripeCenter.x - targetDirection.unit.x * 0.9)} x2={svgNumber(stripeCenter.x + targetDirection.unit.x * 0.9)} y1={svgNumber(stripeCenter.y - targetDirection.unit.y * 0.9)} y2={svgNumber(stripeCenter.y + targetDirection.unit.y * 0.9)} />;
+            const position = crossingPositions[0] + (stripe + 0.5) * stripeStep;
+            const stripeStart = arcPoint(position, outerRadius - 0.9);
+            const stripeEnd = arcPoint(position, outerRadius + 0.9);
+            return <line data-road-crosswalk-stripe="true" key={stripe} stroke={LANE_MARKING} strokeLinecap="butt" strokeWidth={svgNumber(stripeStep * 0.48)} x1={svgNumber(stripeStart.x)} x2={svgNumber(stripeEnd.x)} y1={svgNumber(stripeStart.y)} y2={svgNumber(stripeEnd.y)} />;
           })}
         </g>;
       });
@@ -1311,9 +1344,21 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
       const offsets = roadDebugOffsets(road.preset);
       return <g key={`debug-${road.id}`}>
         {roadDebug ? offsets.vehicles.map(({ direction, lane, offset }) => <polyline data-road-debug="vehicle" data-road-debug-direction={direction.toLowerCase()} data-road-debug-lane={lane} fill="none" key={`vehicle-${direction}-${lane}`} points={polylineValue(offsetPolyline(road.points, offset))} stroke="#fb923c" strokeDasharray="3 3" strokeWidth="0.65" />) : null}
-        {pedestrianDebug ? offsets.pedestrians.map((offset, index) => <polyline data-road-debug="pedestrian" fill="none" key={`pedestrian-${index}`} points={polylineValue(offsetPolyline(road.points, offset))} stroke="#c084fc" strokeDasharray="2.5 2.5" strokeWidth="0.65" />) : null}
       </g>;
     })}
+    {pedestrianRoutingPaths.map((path) => <polyline
+      data-road-debug={path.kind === "CROSSWALK" ? "pedestrian-crosswalk" : "pedestrian"}
+      data-road-debug-path-kind={path.kind.toLowerCase().replaceAll("_", "-")}
+      data-road-debug-road={path.roadId}
+      fill="none"
+      key={`pedestrian-path-${path.id}`}
+      points={polylineValue(path.points)}
+      stroke="#c084fc"
+      strokeDasharray={path.kind === "CROSSWALK" ? "1.5 1.5" : "2.5 2.5"}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="0.65"
+    />)}
     {roadDebug ? intersections.flatMap((intersection, intersectionIndex) => compatibleVehicleTurns(intersection, roads).map(({ source, target }, turnIndex) => {
       const targetNormal = { x: -target.away.y, y: target.away.x };
       const arrowBack = { x: target.endpoint.x - target.away.x * 2.4, y: target.endpoint.y - target.away.y * 2.4 };
@@ -1322,13 +1367,5 @@ export function RoadNetworkOverlay({ intersections, pedestrianDebug, roadDebug, 
         <path d={`M${svgNumber(arrowBack.x + targetNormal.x * 1.4)} ${svgNumber(arrowBack.y + targetNormal.y * 1.4)}L${svgNumber(target.endpoint.x)} ${svgNumber(target.endpoint.y)}L${svgNumber(arrowBack.x - targetNormal.x * 1.4)} ${svgNumber(arrowBack.y - targetNormal.y * 1.4)}`} data-road-debug="vehicle-junction-arrow" fill="none" stroke="#34d399" strokeLinecap="round" strokeLinejoin="round" strokeWidth="0.8" />
       </g>;
     })) : null}
-    {pedestrianDebug ? regularIntersections.filter((intersection) => intersection.degree > 2 && intersection.crosswalk).flatMap((intersection, intersectionIndex) => {
-      const directions = intersectionDirections(intersection, roads);
-      return crosswalkDescriptors(intersection, directions).filter(({ active }) => active).map(({ center, source, target }, directionIndex) => {
-        const targetWidth = curbToCurbWidth(target.road.preset);
-        const halfWidth = targetWidth / Math.max(0.5, Math.abs(source.unit.x * target.unit.y - source.unit.y * target.unit.x)) / 2;
-        return <path d={`M${svgNumber(center.x - source.unit.x * halfWidth)} ${svgNumber(center.y - source.unit.y * halfWidth)}L${svgNumber(center.x + source.unit.x * halfWidth)} ${svgNumber(center.y + source.unit.y * halfWidth)}`} data-road-debug="pedestrian-crosswalk" fill="none" key={`pedestrian-crosswalk-${intersectionIndex}-${directionIndex}`} stroke="#c084fc" strokeDasharray="1.5 1.5" strokeWidth="0.65" />;
-      });
-    }) : null}
   </>;
 }

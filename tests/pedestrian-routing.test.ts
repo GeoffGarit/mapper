@@ -5,11 +5,13 @@ import {
   createPedestrianRoutingPaths,
   findFastestPedestrianRoute,
   findFastestPedestrianRouteThrough,
+  nearestPedestrianPathLocation,
   nearestPedestrianRouteLocation,
   type RoadPedestrianRouteLocation,
   type RoadRoutingPreset,
   type RoadRoutingRoad,
 } from "@mapper/road-routing";
+import { roundaboutPoints } from "@mapper/map-renderer";
 
 const vehiclePreset: RoadRoutingPreset = {
   category: "URBAN",
@@ -143,5 +145,65 @@ describe("pedestrian road routing", () => {
     const route = findFastestPedestrianRoute(network, start, end)!;
 
     expect(route.roadIds).toEqual(["upper-in", "upper-out", "after-merge"]);
+  });
+
+  it("keeps the outer pedestrian ring connected between roundabout approaches", () => {
+    const approachPreset = { ...vehiclePreset, sidewalkLeft: true, sidewalkRight: true };
+    const roundaboutPreset = { ...approachPreset, id: "vehicle-roundabout", lanesBackward: 0, lanesForward: 1, sidewalkRight: false };
+    const ringPoints = roundaboutPoints({ x: 0, y: 0 }, 12, 4.8);
+    const radialPoint = (point: { x: number; y: number }, extra: number) => {
+      const radius = Math.hypot(point.x, point.y);
+      return { x: point.x / radius * (radius + extra), y: point.y / radius * (radius + extra) };
+    };
+    const ring = road("ring", ringPoints, roundaboutPreset);
+    const first = road("first-approach", [radialPoint(ringPoints[8], 80), ringPoints[8]], approachPreset);
+    const second = road("second-approach", [ringPoints[40], radialPoint(ringPoints[40], 80)], approachPreset);
+    const third = road("third-approach", [ringPoints[80], radialPoint(ringPoints[80], 80)], approachPreset);
+    const roads = [ring, first, second, third];
+    const start = nearestPedestrianRouteLocation(roads, first.points[0], 10)!;
+    const end = nearestPedestrianRouteLocation(roads, second.points.at(-1)!, 10)!;
+    const route = findFastestPedestrianRoute(roads, start, end);
+    const paths = createPedestrianRoutingPaths(roads);
+    const ringPath = paths.find((path) => path.roadId === ring.id && path.kind === "SIDEWALK_LEFT")!;
+    const ringAxisRadius = Math.hypot(ring.points[0].x, ring.points[0].y);
+    const ringPathRadius = Math.hypot(ringPath.points[0].x, ringPath.points[0].y);
+    const reversedRing = road("reversed-ring", [...ringPoints].reverse(), { ...roundaboutPreset, sidewalkRight: true });
+    const reversedPaths = createPedestrianRoutingPaths([reversedRing]);
+    const reversedApproachPaths = createPedestrianRoutingPaths([reversedRing, first]);
+    const reversedOuter = reversedPaths.find((path) => path.kind === "SIDEWALK_LEFT")!;
+    const reversedInner = reversedPaths.find((path) => path.kind === "SIDEWALK_RIGHT")!;
+    const noSidewalkApproach = road("no-sidewalk-approach", [radialPoint(ringPoints[24], 80), ringPoints[24]], vehiclePreset);
+    const pathsWithNoSidewalkApproach = createPedestrianRoutingPaths([...roads, noSidewalkApproach]);
+    const seamApproach = road("seam-approach", [radialPoint(ringPoints[0], 80), ringPoints[0]], vehiclePreset);
+    const seamCrosswalk = createPedestrianRoutingPaths([ring, seamApproach]).find((path) => path.kind === "CROSSWALK" && path.crossingRoadId === seamApproach.id)!;
+    const bareRoundabout = road("bare-ring", ringPoints, { ...roundaboutPreset, sidewalkLeft: false });
+    const secondLeft = paths.find((path) => path.roadId === second.id && path.kind === "SIDEWALK_LEFT")!;
+    const secondConnection = paths.find((path) => path.kind === "SIDEWALK_CONNECTION"
+      && Math.min(...path.points.map((point) => Math.hypot(point.x - secondLeft.points[0].x, point.y - secondLeft.points[0].y))) < 0.001)!;
+    const localStart = nearestPedestrianPathLocation(paths, secondConnection.points[0], 0.01)!;
+    const localEnd = nearestPedestrianPathLocation(paths, secondLeft.points.at(-1)!, 0.01)!;
+    const localRoute = findFastestPedestrianRoute(roads, localStart, localEnd)!;
+
+    expect(paths.filter((path) => path.roadId === ring.id && path.kind === "SIDEWALK_LEFT").length).toBeGreaterThan(1);
+    expect(paths.filter((path) => path.kind === "SIDEWALK_CONNECTION")).toHaveLength(6);
+    expect(ringPathRadius).toBeGreaterThan(ringAxisRadius);
+    expect(Math.hypot(reversedOuter.points[0].x, reversedOuter.points[0].y)).toBeGreaterThan(ringAxisRadius);
+    expect(Math.hypot(reversedInner.points[0].x, reversedInner.points[0].y)).toBeLessThan(ringAxisRadius);
+    expect(reversedApproachPaths.filter((path) => path.kind === "SIDEWALK_CONNECTION")).toHaveLength(2);
+    expect(pathsWithNoSidewalkApproach.some((path) => path.roadId === noSidewalkApproach.id)).toBe(false);
+    expect(pathsWithNoSidewalkApproach.filter((path) => path.kind === "SIDEWALK_CONNECTION")).toHaveLength(6);
+    expect(pathsWithNoSidewalkApproach.filter((path) => path.kind === "CROSSWALK" && path.crossingRoadId === noSidewalkApproach.id)).toHaveLength(1);
+    expect(pathsWithNoSidewalkApproach.find((path) => path.kind === "CROSSWALK" && path.crossingRoadId === noSidewalkApproach.id)?.points.every((point) => Math.abs(Math.hypot(point.x, point.y) - ringPathRadius) < 0.01)).toBe(true);
+    expect(seamCrosswalk.points.length).toBeGreaterThan(2);
+    expect(Math.min(...seamCrosswalk.points.map((point) => Math.hypot(point.x - ringPath.points[0].x, point.y - ringPath.points[0].y)))).toBeLessThan(0.001);
+    expect(createPedestrianRoutingPaths([bareRoundabout, first])).toEqual(expect.any(Array));
+    expect(createPedestrianRoutingPaths(roads).filter((path) => path.kind === "CROSSWALK" && path.crossingRoadId === ring.id)).toHaveLength(0);
+    expect(route).not.toBeNull();
+    expect(route?.roadIds).toContain(ring.id);
+    expect(createPedestrianRoutingGraph(roads).edges.filter((edge) => edge.pathKind === "CROSSWALK").every((edge) => edge.points.length > 2)).toBe(true);
+    expect(paths.filter((path) => path.kind === "CROSSWALK").every((path) => path.points.length > 2 && path.points.every((point) => Math.abs(Math.hypot(point.x, point.y) - ringPathRadius) < 0.01))).toBe(true);
+    expect(paths.filter((path) => path.kind === "CROSSWALK").every((crosswalk) => [crosswalk.points[0], crosswalk.points.at(-1)!].every((endpoint) => paths.some((path) => path.kind === "SIDEWALK_CONNECTION" && path.points.some((point) => Math.hypot(point.x - endpoint.x, point.y - endpoint.y) < 0.001))))).toBe(true);
+    expect(localRoute.crossingCount).toBe(0);
+    expect(localRoute.edges.some((edge) => edge.pathKind === "SIDEWALK_CONNECTION")).toBe(true);
   });
 });

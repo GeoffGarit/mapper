@@ -3,7 +3,7 @@ import type { Point, RoadAxisDirection, RoadSegmentData } from "./contracts";
 
 const POINT_TOLERANCE = 0.001;
 
-export type RoadPedestrianPathKind = "CROSSWALK" | "DEDICATED" | "SIDEWALK_LEFT" | "SIDEWALK_RIGHT";
+export type RoadPedestrianPathKind = "CROSSWALK" | "DEDICATED" | "SIDEWALK_CONNECTION" | "SIDEWALK_LEFT" | "SIDEWALK_RIGHT";
 
 export type RoadPedestrianPath = {
   crossingRoadId?: string;
@@ -65,7 +65,19 @@ type BaseTrack = RoadPedestrianPath & { source: RoadSegmentData };
 type Gap = { end: number; start: number };
 
 const distanceBetween = (first: Point, second: Point) => Math.hypot(second.x - first.x, second.y - first.y);
+const crossProduct = (first: Point, second: Point) => first.x * second.y - first.y * second.x;
 const nodeKey = (point: Point) => `${Math.round(point.x * 1000)},${Math.round(point.y * 1000)}`;
+
+function quadraticCurvePoints(start: Point, control: Point, end: Point): Point[] {
+  return Array.from({ length: 9 }, (_, index) => {
+    const ratio = index / 8;
+    const inverse = 1 - ratio;
+    return {
+      x: inverse * inverse * start.x + 2 * inverse * ratio * control.x + ratio * ratio * end.x,
+      y: inverse * inverse * start.y + 2 * inverse * ratio * control.y + ratio * ratio * end.y,
+    };
+  });
+}
 
 function projectOnSegment(point: Point, start: Point, end: Point) {
   const delta = { x: end.x - start.x, y: end.y - start.y };
@@ -133,21 +145,59 @@ function polylineBetween(points: Point[], fromDistance: number, toDistance: numb
   ];
 }
 
+function closedPolylineBetween(points: Point[], fromDistance: number, toDistance: number, total: number): Point[] {
+  const start = ((fromDistance % total) + total) % total;
+  const length = toDistance - fromDistance;
+  const end = start + length;
+  if (end <= total) return polylineBetween(points, start, end);
+  return [
+    ...polylineBetween(points, start, total),
+    ...polylineBetween(points, 0, end - total).slice(1),
+  ];
+}
+
 function offsetPolyline(points: Point[], offset: number): Point[] {
+  const closed = points.length > 2 && distanceBetween(points[0], points.at(-1)!) < POINT_TOLERANCE;
+  const distinctLength = closed ? points.length - 1 : points.length;
   return points.map((point, index) => {
-    const before = points[Math.max(0, index - 1)];
-    const after = points[Math.min(points.length - 1, index + 1)];
+    const logicalIndex = closed && index === points.length - 1 ? 0 : index;
+    const before = closed
+      ? points[(logicalIndex - 1 + distinctLength) % distinctLength]
+      : points[Math.max(0, index - 1)];
+    const after = closed
+      ? points[(logicalIndex + 1) % distinctLength]
+      : points[Math.min(points.length - 1, index + 1)];
     const length = Math.hypot(after.x - before.x, after.y - before.y) || 1;
     return { x: point.x - (after.y - before.y) / length * offset, y: point.y + (after.x - before.x) / length * offset };
   });
 }
 
-function pedestrianOffsets(road: RoadSegmentData): { kind: Exclude<RoadPedestrianPathKind, "CROSSWALK">; offset: number }[] {
+function averageDistanceFrom(points: Point[], center: Point) {
+  const uniquePoints = points.slice(0, -1);
+  return uniquePoints.reduce((total, point) => total + distanceBetween(point, center), 0) / uniquePoints.length;
+}
+
+function roundaboutOuterOffset(road: RoadSegmentData, magnitude: number) {
+  const xs = road.points.map((point) => point.x);
+  const ys = road.points.map((point) => point.y);
+  const center = {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: (Math.min(...ys) + Math.max(...ys)) / 2,
+  };
+  const positive = offsetPolyline(road.points, magnitude);
+  const negative = offsetPolyline(road.points, -magnitude);
+  return averageDistanceFrom(positive, center) >= averageDistanceFrom(negative, center) ? magnitude : -magnitude;
+}
+
+function pedestrianOffsets(road: RoadSegmentData): { kind: "DEDICATED" | "SIDEWALK_LEFT" | "SIDEWALK_RIGHT"; offset: number }[] {
   const width = roadPresetWidthMeters(road.preset);
+  const roundaboutOuter = road.preset.id.endsWith("-roundabout")
+    ? roundaboutOuterOffset(road, width / 2 - 0.9)
+    : null;
   return [
-    ...(road.preset.sidewalkLeft ? [{ kind: "SIDEWALK_LEFT" as const, offset: -width / 2 + 0.9 }] : []),
+    ...(road.preset.sidewalkLeft ? [{ kind: "SIDEWALK_LEFT" as const, offset: roundaboutOuter ?? -width / 2 + 0.9 }] : []),
     ...(road.preset.category === "PEDESTRIAN" ? [{ kind: "DEDICATED" as const, offset: 0 }] : []),
-    ...(road.preset.sidewalkRight ? [{ kind: "SIDEWALK_RIGHT" as const, offset: width / 2 - 0.9 }] : []),
+    ...(road.preset.sidewalkRight ? [{ kind: "SIDEWALK_RIGHT" as const, offset: roundaboutOuter === null ? width / 2 - 0.9 : -roundaboutOuter }] : []),
   ];
 }
 
@@ -173,13 +223,21 @@ function trackAtIntersection(track: BaseTrack, intersection: Point) {
     const pieceLength = distanceBetween(trackStart, trackEnd);
     if (pieceLength < POINT_TOLERANCE) continue;
     if (projection.distance < axisDistance) {
+      const tangentStart = projection.ratio < POINT_TOLERANCE && index > 0
+        ? track.points[index - 1]
+        : trackStart;
+      const tangentEnd = projection.ratio > 1 - POINT_TOLERANCE && index + 2 < track.points.length
+        ? track.points[index + 2]
+        : trackEnd;
+      /* v8 ignore next -- a non-degenerate routing piece always has a usable local tangent */
+      const tangentLength = distanceBetween(tangentStart, tangentEnd) || 1;
       result = {
         distance: traveled + pieceLength * projection.ratio,
         point: {
           x: trackStart.x + (trackEnd.x - trackStart.x) * projection.ratio,
           y: trackStart.y + (trackEnd.y - trackStart.y) * projection.ratio,
         },
-        unit: { x: (trackEnd.x - trackStart.x) / pieceLength, y: (trackEnd.y - trackStart.y) / pieceLength },
+        unit: { x: (tangentEnd.x - tangentStart.x) / tangentLength, y: (tangentEnd.y - tangentStart.y) / tangentLength },
       };
       axisDistance = projection.distance;
     }
@@ -209,8 +267,117 @@ export function createPedestrianRoutingPaths(roads: RoadSegmentData[]): RoadPede
   const roadById = new Map(roads.map((road) => [road.id, road]));
   const gaps = new Map<string, Gap[]>();
   const crossings = new Map<string, RoadPedestrianPath>();
+  const connections = new Map<string, RoadPedestrianPath>();
+
+  const addGap = (trackId: string, gap: Gap) => gaps.set(trackId, [...(gaps.get(trackId) ?? []), gap]);
+  const addClosedGap = (trackId: string, start: number, end: number, total: number) => {
+    /* v8 ignore start -- seam wrapping depends only on which sampled roundabout point is index zero */
+    if (start < 0) {
+      addGap(trackId, { start: 0, end });
+      addGap(trackId, { start: total + start, end: total });
+    } else if (end > total) {
+      addGap(trackId, { start, end: total });
+      addGap(trackId, { start: 0, end: end - total });
+    } else {
+      addGap(trackId, { start, end });
+    }
+    /* v8 ignore stop */
+  };
 
   roadIntersections(roads).forEach((intersection) => {
+    const roundaboutRoads = intersection.roadIds
+      .map((id) => roadById.get(id)!)
+      .filter((road) => road.preset.id.endsWith("-roundabout"));
+    roundaboutRoads.forEach((roundaboutRoad) => {
+      const xs = roundaboutRoad.points.map((point) => point.x);
+      const ys = roundaboutRoad.points.map((point) => point.y);
+      const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      const ringTrack = trackByRoad.get(roundaboutRoad.id)?.find((track) => track.kind === "SIDEWALK_LEFT");
+      if (!ringTrack) return;
+      const ringLocation = trackAtIntersection(ringTrack, intersection.point);
+      /* v8 ignore next -- the roundabout intersection always lies on its axis */
+      if (!ringLocation) return;
+      const ringMetrics = polylineMetrics(ringTrack.points);
+      const ringTotal = ringMetrics.at(-1)!;
+
+      intersection.roadIds.forEach((approachRoadId) => {
+        if (approachRoadId === roundaboutRoad.id) return;
+        const approachRoad = roadById.get(approachRoadId)!;
+        /* v8 ignore next -- other roundabouts and dedicated paths have no approach carriageway to cross */
+        if (approachRoad.preset.category === "PEDESTRIAN" || approachRoad.preset.id.endsWith("-roundabout")) return;
+        const approachAxis: BaseTrack = { id: approachRoad.id, kind: "DEDICATED", points: approachRoad.points, roadId: approachRoad.id, source: approachRoad };
+        const approachAxisLocation = trackAtIntersection(approachAxis, intersection.point);
+        /* v8 ignore next -- the intersection road id guarantees this projection */
+        if (!approachAxisLocation) return;
+        const signedCrossing = crossProduct(approachAxisLocation.unit, ringLocation.unit);
+        const crossingFactor = Math.abs(signedCrossing);
+        /* v8 ignore next -- tangential contacts do not create a roundabout approach */
+        if (crossingFactor <= 0.1) return;
+        const approachWidth = roadPresetWidthMeters(approachRoad.preset);
+        const leftRoadwayOffset = -approachWidth / 2 + (approachRoad.preset.sidewalkLeft ? 1.8 : 0);
+        const rightRoadwayOffset = approachWidth / 2 - (approachRoad.preset.sidewalkRight ? 1.8 : 0);
+        const ringDistances = [
+          ringLocation.distance - leftRoadwayOffset / signedCrossing,
+          ringLocation.distance - rightRoadwayOffset / signedCrossing,
+        ].sort((first, second) => first - second);
+        const [ringStart, ringEnd] = ringDistances;
+        addClosedGap(ringTrack.id, ringStart, ringEnd, ringTotal);
+        const crossingPoints = closedPolylineBetween(ringTrack.points, ringStart, ringEnd, ringTotal);
+        const crossingKey = [nodeKey(crossingPoints[0]), nodeKey(crossingPoints.at(-1)!)].sort().join(":");
+        crossings.set(crossingKey, {
+          crossingRoadId: approachRoadId,
+          id: `crosswalk:${crossingKey}`,
+          kind: "CROSSWALK",
+          points: crossingPoints,
+          roadId: roundaboutRoad.id,
+        });
+
+        const cutoffLength = (roadPresetWidthMeters(roundaboutRoad.preset) / 2 - 0.9) / Math.max(0.5, crossingFactor);
+        const approachTracks = trackByRoad.get(approachRoadId) ?? [];
+        approachTracks.forEach((approachTrack) => {
+          /* v8 ignore next -- only sidewalk tracks are present on a vehicle approach */
+          if (approachTrack.kind !== "SIDEWALK_LEFT" && approachTrack.kind !== "SIDEWALK_RIGHT") return;
+          const location = trackAtIntersection(approachTrack, intersection.point);
+          /* v8 ignore next -- every sidewalk base track follows its source road axis */
+          if (!location) return;
+          const metrics = polylineMetrics(approachTrack.points);
+          const total = metrics.at(-1)!;
+          const endpoint = [location.distance - cutoffLength, location.distance + cutoffLength]
+            .filter((distance) => distance >= 0 && distance <= total)
+            .map((distance) => ({ distance, point: pointAtDistance(approachTrack.points, metrics, distance) }))
+            .find(({ distance, point }) => Math.abs(distance - location.distance) >= POINT_TOLERANCE
+              && distanceBetween(point, center) > distanceBetween(location.point, center) + POINT_TOLERANCE);
+          /* v8 ignore next -- a roundabout sidewalk has one outward cutoff candidate */
+          if (!endpoint) return;
+          addGap(approachTrack.id, {
+            start: Math.min(endpoint.distance, location.distance),
+            end: Math.max(endpoint.distance, location.distance),
+          });
+          const curbOffset = approachTrack.kind === "SIDEWALK_LEFT" ? leftRoadwayOffset : rightRoadwayOffset;
+          const ringDistance = ringLocation.distance - curbOffset / signedCrossing;
+          /* v8 ignore next -- wrap direction depends only on the arbitrary closed-ring seam */
+          const wrappedDistance = ringDistance < 0 ? ringDistance + ringTotal : ringDistance > ringTotal ? ringDistance - ringTotal : ringDistance;
+          const ringPoint = pointAtDistance(ringTrack.points, ringMetrics, wrappedDistance);
+          const radialLength = distanceBetween(center, ringPoint);
+          const radial = { x: (ringPoint.x - center.x) / radialLength, y: (ringPoint.y - center.y) / radialLength };
+          const candidateTangent = { x: -radial.y, y: radial.x };
+          const ringUnit = candidateTangent.x * ringLocation.unit.x + candidateTangent.y * ringLocation.unit.y >= 0
+            ? candidateTangent
+            : { x: -candidateTangent.x, y: -candidateTangent.y };
+          const delta = { x: endpoint.point.x - ringPoint.x, y: endpoint.point.y - ringPoint.y };
+          const controlDistance = crossProduct(delta, location.unit) / crossProduct(ringUnit, location.unit);
+          const control = { x: ringPoint.x + ringUnit.x * controlDistance, y: ringPoint.y + ringUnit.y * controlDistance };
+          const key = [nodeKey(ringPoint), nodeKey(endpoint.point)].join(":");
+          connections.set(key, {
+            id: `sidewalk-connection:${key}`,
+            kind: "SIDEWALK_CONNECTION",
+            points: quadraticCurvePoints(ringPoint, control, endpoint.point),
+            roadId: approachTrack.roadId,
+          });
+        });
+      });
+    });
+
     intersection.roadIds.forEach((sourceRoadId) => {
       const sourceTracks = trackByRoad.get(sourceRoadId) ?? [];
       sourceTracks.forEach((track) => {
@@ -221,6 +388,7 @@ export function createPedestrianRoutingPaths(roads: RoadSegmentData[]): RoadPede
           if (targetRoadId === sourceRoadId) return;
           const targetRoad = roadById.get(targetRoadId)!;
           if (targetRoad.preset.category === "PEDESTRIAN") return;
+          if (track.source.preset.id.endsWith("-roundabout") || targetRoad.preset.id.endsWith("-roundabout")) return;
           const targetAxis: BaseTrack = { id: targetRoad.id, kind: "DEDICATED", points: targetRoad.points, roadId: targetRoad.id, source: targetRoad };
           const target = trackAtIntersection(targetAxis, intersection.point);
           /* v8 ignore next -- the intersection road id guarantees this projection */
@@ -228,7 +396,7 @@ export function createPedestrianRoutingPaths(roads: RoadSegmentData[]): RoadPede
           const crossingFactor = Math.abs(source.unit.x * target.unit.y - source.unit.y * target.unit.x);
           if (crossingFactor <= 0.1) return;
           const halfLength = roadPresetWidthMeters(targetRoad.preset) / (2 * Math.max(0.5, crossingFactor));
-          gaps.set(track.id, [...(gaps.get(track.id) ?? []), { start: source.distance - halfLength, end: source.distance + halfLength }]);
+          addGap(track.id, { start: source.distance - halfLength, end: source.distance + halfLength });
           if (intersection.degree <= 2) return;
           const metrics = polylineMetrics(track.points);
           const start = pointAtDistance(track.points, metrics, source.distance - halfLength);
@@ -263,7 +431,7 @@ export function createPedestrianRoutingPaths(roads: RoadSegmentData[]): RoadPede
       roadId: track.roadId,
     }));
   });
-  return [...fragments, ...crossings.values()];
+  return [...fragments, ...crossings.values(), ...connections.values()];
 }
 
 export function nearestPedestrianRouteLocation(
@@ -323,6 +491,8 @@ function pathConnectionPoints(paths: RoadPedestrianPath[]): Point[] {
   paths.forEach((first, firstIndex) => paths.slice(firstIndex + 1).forEach((second) => {
     const mayConnect = first.kind === "CROSSWALK"
       || second.kind === "CROSSWALK"
+      || first.kind === "SIDEWALK_CONNECTION"
+      || second.kind === "SIDEWALK_CONNECTION"
       || (first.kind === "DEDICATED" && second.kind === "DEDICATED");
     if (!mayConnect) return;
     first.points.slice(1).forEach((firstEnd, firstPiece) => {

@@ -20,7 +20,7 @@ const vehicleLocationSchema = z.object({
 const pedestrianLocationSchema = z.object({
   distanceAlongPath: z.number().finite().nonnegative(),
   pathId: z.string().min(1),
-  pathKind: z.enum(["CROSSWALK", "DEDICATED", "SIDEWALK_LEFT", "SIDEWALK_RIGHT"]),
+  pathKind: z.enum(["CROSSWALK", "DEDICATED", "SIDEWALK_CONNECTION", "SIDEWALK_LEFT", "SIDEWALK_RIGHT"]),
   point: pointSchema,
   roadId: z.string().min(1),
 });
