@@ -10,7 +10,6 @@ on:
       - synchronize
       - reopened
       - ready_for_review
-      - closed
 
 concurrency:
   group: ci-pr-${{ github.event.pull_request.number }}
@@ -21,17 +20,12 @@ permissions: {}
 jobs:
   tests:
     name: Tests et couverture
-    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
-      actions: write
       contents: read
       pull-requests: write
     outputs:
-      report_available: ${{ steps.report.outputs.report_available }}
-      tests_passed: ${{ steps.report.outputs.tests_passed }}
-      coverage_complete: ${{ steps.report.outputs.coverage_complete }}
       quality_passed: ${{ steps.report.outputs.quality_passed }}
     steps:
       - name: Récupérer le dépôt
@@ -57,49 +51,8 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          COVERAGE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/coverage/pr-${{ github.event.pull_request.number }}/
           JEST_COMMAND_PASSED: ${{ steps.jest.outcome == 'success' }}
         run: node scripts/coverage-pr-report.mjs
-
-      - name: Supprimer l'ancien artefact de la PR
-        if: >-
-          always() &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const name = `coverage-html-pr-${context.issue.number}`;
-            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
-              ...context.repo,
-              name,
-              per_page: 100,
-            });
-
-            for (const artifact of artifacts) {
-              await github.rest.actions.deleteArtifact({
-                ...context.repo,
-                artifact_id: artifact.id,
-              });
-            }
-
-      - name: Préparer le rapport HTML
-        if: always() && steps.report.outputs.report_available == 'true'
-        run: |
-          cp -R coverage coverage-html
-          rm -f coverage-html/coverage-summary.json
-
-      - name: Conserver temporairement le rapport HTML
-        if: >-
-          always() &&
-          steps.report.outputs.report_available == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-html-pr-${{ github.event.pull_request.number }}
-          path: coverage-html
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Créer ou mettre à jour le commentaire
         if: >-
@@ -135,177 +88,10 @@ jobs:
               });
             }
 
-  pages:
-    name: Publier les rapports HTML ouverts
-    needs: tests
-    if: >-
-      always() &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    concurrency:
-      group: coverage-pages
-      cancel-in-progress: false
-    permissions:
-      actions: write
-      contents: read
-      pages: write
-      id-token: write
-      pull-requests: write
-    environment:
-      name: ${{ vars.COVERAGE_ENVIRONMENT || 'github-pages' }}
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Supprimer l'artefact de la PR fermée
-        if: github.event.action == 'closed'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const name = `coverage-html-pr-${context.issue.number}`;
-            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
-              ...context.repo,
-              name,
-              per_page: 100,
-            });
-
-            for (const artifact of artifacts) {
-              await github.rest.actions.deleteArtifact({
-                ...context.repo,
-                artifact_id: artifact.id,
-              });
-            }
-
-      - name: Supprimer le commentaire de la PR fermée
-        if: github.event.action == 'closed'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const marker = "<!-- mapper-coverage-report -->";
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              ...context.repo,
-              issue_number: context.issue.number,
-              per_page: 100,
-            });
-
-            for (const comment of comments.filter((candidate) => candidate.body?.includes(marker))) {
-              await github.rest.issues.deleteComment({
-                ...context.repo,
-                comment_id: comment.id,
-              });
-            }
-
-      - name: Télécharger les rapports des PR ouvertes
-        id: open-reports
-        uses: actions/github-script@v9
-        env:
-          ARCHIVE_DIRECTORY: ${{ runner.temp }}/coverage-archives
-        with:
-          script: |
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const archiveDirectory = process.env.ARCHIVE_DIRECTORY;
-            const manifest = [];
-            const pullRequests = [];
-
-            fs.mkdirSync(archiveDirectory, { recursive: true });
-
-            for (const base of ["develop", "main"]) {
-              const matchingPullRequests = await github.paginate(github.rest.pulls.list, {
-                ...context.repo,
-                base,
-                state: "open",
-                per_page: 100,
-              });
-              pullRequests.push(...matchingPullRequests);
-            }
-
-            const uniquePullRequests = new Map(
-              pullRequests
-                .filter((pullRequest) => pullRequest.head.repo?.full_name === process.env.GITHUB_REPOSITORY)
-                .map((pullRequest) => [pullRequest.number, pullRequest]),
-            );
-
-            for (const pullRequest of uniquePullRequests.values()) {
-              const name = `coverage-html-pr-${pullRequest.number}`;
-              const { data } = await github.rest.actions.listArtifactsForRepo({
-                ...context.repo,
-                name,
-                per_page: 100,
-              });
-              const artifact = data.artifacts
-                .filter((candidate) => !candidate.expired)
-                .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))[0];
-
-              if (!artifact) {
-                core.warning(`Aucun rapport HTML disponible pour la PR #${pullRequest.number}.`);
-                continue;
-              }
-
-              const archive = await github.rest.actions.downloadArtifact({
-                ...context.repo,
-                artifact_id: artifact.id,
-                archive_format: "zip",
-              });
-              const archivePath = path.join(archiveDirectory, `pr-${pullRequest.number}.zip`);
-              fs.writeFileSync(archivePath, Buffer.from(archive.data));
-              manifest.push(`${archivePath}\t${pullRequest.number}`);
-            }
-
-            fs.writeFileSync(
-              path.join(archiveDirectory, "manifest.tsv"),
-              `${manifest.join("\n")}${manifest.length ? "\n" : ""}`,
-            );
-
-      - name: Assembler le site sans versionner les rapports
-        env:
-          ARCHIVE_DIRECTORY: ${{ runner.temp }}/coverage-archives
-          SITE_DIRECTORY: ${{ runner.temp }}/coverage-pages
-        run: |
-          set -euo pipefail
-          mkdir -p "${SITE_DIRECTORY}/coverage"
-          printf '%s\n' '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rapports de couverture Mapper</title></head><body><main><h1>Rapports de couverture Mapper</h1><p>Chaque rapport est accessible depuis le commentaire automatique de sa pull request.</p></main></body></html>' > "${SITE_DIRECTORY}/index.html"
-          touch "${SITE_DIRECTORY}/.nojekyll"
-
-          while IFS=$'\t' read -r archive pr_number; do
-            mkdir -p "${SITE_DIRECTORY}/coverage/pr-${pr_number}"
-            unzip -q "${archive}" -d "${SITE_DIRECTORY}/coverage/pr-${pr_number}"
-          done < "${ARCHIVE_DIRECTORY}/manifest.tsv"
-
-      - name: Configurer GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Supprimer les anciens artefacts de déploiement
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
-              ...context.repo,
-              name: "github-pages",
-              per_page: 100,
-            });
-
-            for (const artifact of artifacts) {
-              await github.rest.actions.deleteArtifact({
-                ...context.repo,
-                artifact_id: artifact.id,
-              });
-            }
-
-      - name: Préparer l'artefact GitHub Pages
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: ${{ runner.temp }}/coverage-pages
-
-      - name: Déployer sur GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
   quality-gate:
     name: Contrôle de couverture
-    needs:
-      - tests
-      - pages
-    if: always() && github.event.action != 'closed'
+    needs: tests
+    if: always()
     runs-on: ubuntu-latest
     permissions: {}
     steps:

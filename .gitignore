@@ -14,7 +14,6 @@
 
 # Test and tooling output
 /coverage
-/coverage-html
 /coverage-comment.md
 /jest-results.json
 /.vitest

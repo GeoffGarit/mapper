@@ -4,7 +4,6 @@
 .swc
 .next
 coverage
-coverage-html
 coverage-comment.md
 jest-results.json
 node_modules

@@ -48,7 +48,6 @@ const coverageRows = coverageMetrics
   .join("\n");
 const baseRef = process.env.BASE_REF ?? "inconnue";
 const commit = (process.env.COMMIT_SHA ?? "inconnu").slice(0, 7);
-const coverageUrl = process.env.COVERAGE_URL;
 const testsStatus = testsPassed ? "✅ Réussis" : "❌ Échoués ou incomplets";
 const coverageStatus = coverageComplete
   ? jestCommandPassed
@@ -63,10 +62,6 @@ const gateStatus =
     : qualityPassed
       ? "✅ Contrôle informatif validé"
       : "⚠️ Contrôle informatif uniquement sur `develop`";
-const pageLink = coverageAvailable && coverageUrl
-  ? `\n[Ouvrir le rapport HTML détaillé](${coverageUrl})\n`
-  : "";
-
 const report = `<!-- mapper-coverage-report -->
 ## Couverture Jest
 
@@ -77,7 +72,7 @@ ${coverageRows}
 - Tests : ${testsStatus} (${jestResults?.numPassedTests ?? 0}/${jestResults?.numTotalTests ?? 0})
 - Couverture : ${coverageStatus}
 - Cible : \`${baseRef}\` — ${gateStatus}
-${pageLink}
+
 <sub>Commit \`${commit}\` · commentaire mis à jour automatiquement</sub>
 `;
 

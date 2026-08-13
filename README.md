@@ -76,22 +76,15 @@ HTML est généré dans `coverage/index.html`.
 ## Intégration continue
 
 La workflow GitHub Actions `CI` s’exécute sur chaque pull request vers `develop`
-ou `main`. Elle lance la suite Jest complète, publie le rapport HTML sous
-`/coverage/pr-<numéro>/` sur GitHub Pages et maintient un commentaire avec le
-détail des lignes, fonctions, branches et instructions couvertes. Les rapports
-ne sont jamais commités : le site est assemblé depuis des artefacts HTML
-temporaires correspondant uniquement aux pull requests ouvertes. La fermeture
-ou le merge d’une pull request supprime son artefact et redéploie le site sans
-son rapport ; le commentaire automatique est également retiré.
+ou `main`. Elle lance la suite Jest complète et maintient un commentaire avec
+le détail des lignes, fonctions, branches et instructions couvertes. Aucun
+rapport de couverture n’est publié ni conservé comme artefact.
 
 Le contrôle est informatif vers `develop`. Vers `main`, le check
 `CI / Contrôle de couverture` échoue si un test échoue ou si une métrique est
 inférieure à 100 %. Pour le rendre effectivement obligatoire avant fusion, ce
 check doit être ajouté aux règles de protection de `main` dans GitHub.
 
-Une configuration initiale est nécessaire dans **Settings > Pages** : choisir
-**GitHub Actions** comme source. Si l’environnement `github-pages` possède des
-règles de déploiement, elles doivent autoriser les références de pull request.
 Les pull requests provenant de forks sont volontairement limitées aux tests et
 au résumé de la workflow, car leur jeton GitHub ne dispose pas des droits
 d’écriture sur le dépôt.
