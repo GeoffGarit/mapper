@@ -3,6 +3,10 @@
 .codex
 .swc
 .next
+coverage
+coverage-html
+coverage-comment.md
+jest-results.json
 node_modules
 npm-debug.log*
 .env

@@ -30,7 +30,7 @@ const config = {
   ],
   coverageProvider: "v8",
   coverageDirectory: "coverage",
-  coverageReporters: ["text", "html"],
+  coverageReporters: ["text", "html", "json-summary"],
   coverageThreshold: {
     global: fullCoverage,
     "./src/**/*.{ts,tsx}": fullCoverage,
