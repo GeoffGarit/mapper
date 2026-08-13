@@ -244,7 +244,7 @@ type RoadPavingAlignment = {
 function roadPavingAlignment(points: Point[]): RoadPavingAlignment {
   const first = points[0];
   const next = points.find((point) => distanceBetween(first, point) > 0.001);
-  /* v8 ignore next -- road graphics reject zero-length polylines before paving */
+  /* c8 ignore next -- road graphics reject zero-length polylines before paving */
   if (!next) return { phase: 0, rowParity: 0 };
   const length = distanceBetween(first, next);
   const travel = { x: (next.x - first.x) / length, y: (next.y - first.y) / length };
@@ -405,7 +405,7 @@ function StraightRoadPiece({ endCaps, road, showArrows }: { endCaps: RoadEndCapV
   </g>;
 }
 
-function pointAlongPolyline(points: Point[], target: number) {
+export function pointAlongPolyline(points: Point[], target: number) {
   let travelled = 0;
   for (let index = 1; index < points.length; index += 1) {
     const start = points[index - 1];
@@ -417,11 +417,9 @@ function pointAlongPolyline(points: Point[], target: number) {
     }
     travelled += length;
   }
-  /* v8 ignore start -- arrow targets are always strictly inside a non-empty polyline */
   const end = points.at(-1)!;
   const before = points.at(-2)!;
   return { point: end, angle: Math.atan2(end.y - before.y, end.x - before.x) * 180 / Math.PI };
-  /* v8 ignore stop */
 }
 
 function PolylineDirectionArrows({ color, direction, laneCount, laneStart, laneWidth, minimumRepeatCount = 1, opacity, points }: { color: string; direction: "FORWARD" | "BACKWARD"; laneCount: number; laneStart: number; laneWidth: number; minimumRepeatCount?: number; opacity: number | string; points: Point[] }) {
@@ -965,7 +963,7 @@ function intersectionSidewalkCorners(point: Point, directions: IntersectionDirec
       second,
       { x: secondRight.x * secondOuter, y: secondRight.y * secondOuter },
     );
-    /* v8 ignore next -- adjacent arms point away from the junction, so their corner is always ahead */
+    /* c8 ignore next -- adjacent arms point away from the junction, so their corner is always ahead */
     if (innerCorner.firstDistance < -0.001 || innerCorner.secondDistance < -0.001) return [];
 
     const firstBaseDistance = outerCorner.firstDistance - innerCorner.firstDistance;
@@ -1052,14 +1050,14 @@ function polygonPavingAxis(polygons: Point[][]) {
     const next = polygon[(index + 1) % polygon.length];
     const delta = { x: next.x - point.x, y: next.y - point.y };
     const length = Math.hypot(delta.x, delta.y);
-    /* v8 ignore next -- clipped intersection polygons do not contain zero-length edges */
+    /* c8 ignore next -- clipped intersection polygons do not contain zero-length edges */
     if (length < 0.001) return null;
     const unit = delta.x < -0.000001 || (Math.abs(delta.x) <= 0.000001 && delta.y < 0)
       ? { x: -delta.x / length, y: -delta.y / length }
       : { x: delta.x / length, y: delta.y / length };
     return { angle: Math.atan2(unit.y, unit.x), length, unit };
   }).filter((candidate): candidate is { angle: number; length: number; unit: Point } => candidate !== null));
-  /* v8 ignore next -- a non-empty clipped polygon always supplies a valid edge */
+  /* c8 ignore next -- a non-empty clipped polygon always supplies a valid edge */
   return candidates.sort((first, second) => second.length - first.length || first.angle - second.angle)[0]?.unit ?? { x: 1, y: 0 };
 }
 

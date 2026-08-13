@@ -15,6 +15,9 @@
 # Test and tooling output
 /coverage
 /.vitest
+/.agents
+/.codex
+/.swc
 *.tsbuildinfo
 next-env.d.ts
 

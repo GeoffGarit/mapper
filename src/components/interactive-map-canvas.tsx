@@ -463,6 +463,7 @@ export function InteractiveMapCanvas({
         void persistRoundabout(snapTarget?.point ?? worldPoint);
         return;
       }
+      /* c8 ignore next -- Pointer Events may omit capture in older browsers */
       event.currentTarget.setPointerCapture?.(event.pointerId);
       roadPointerId.current = event.pointerId;
       const snappedStart = roadDrawingMethod === "FREEHAND" ? null : roadSnapAtPoint(worldPoint);
@@ -476,12 +477,14 @@ export function InteractiveMapCanvas({
       return;
     }
     if ((toolMode === "WATER" || toolMode === "FORESTS" || toolMode === "RELIEF" || toolMode === "ERASER") && editingAllowed) {
+      /* c8 ignore next -- Pointer Events may omit capture in older browsers */
       event.currentTarget.setPointerCapture?.(event.pointerId);
       pointers.current.set(event.pointerId, screenPoint);
       activeStrokeRef.current = [worldPoint];
       setActiveStroke([worldPoint]);
       return;
     }
+    /* c8 ignore next -- Pointer Events may omit capture in older browsers */
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const point = { x: event.clientX, y: event.clientY };
     inspectAtPoint(worldPoint);
@@ -660,7 +663,7 @@ export function InteractiveMapCanvas({
           : toolMode === "FORESTS"
             ? await createForestAreaAction(mapId, { brushShape, brushWidth, points })
             : await createReliefAreaAction(mapId, { brushShape, brushWidth, points });
-        /* v8 ignore else -- the guarded server rejection is exercised with an async action mock */
+        /* c8 ignore else -- the guarded server rejection is exercised with an async action mock */
         if (created) {
           const area = { ...created, points: created.points as unknown as Point[] };
           if (toolMode === "WATER") setWaterAreas((current) => [...current, area]);

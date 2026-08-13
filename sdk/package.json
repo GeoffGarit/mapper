@@ -17,7 +17,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "src",
+    "src/index.ts",
+    "src/manifest.ts",
     "schema",
     "README.md"
   ],
