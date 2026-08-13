@@ -144,6 +144,9 @@ describe("road presets", () => {
     expect(layer).toContain('data-roundabout-clearance="roundabout"');
     expect(layer).toContain('r="8"');
     expect(layer).toContain('mask="url(#road-roundabout-mask-');
+    expect(layer).toContain('data-road-roundabout-mask-bounds="true"');
+    expect(layer).not.toContain('20000000');
+    expect(layer).not.toContain('-10000000');
     const roundaboutRoad: RoadSegmentData = { id: "roundabout", name: "Rond-point", description: "", preset: roundabout, speed: 30, method: "CURVE", points: renderedRoundaboutPoints };
     const roundaboutIntersections = roadIntersections([crossingRoad, roundaboutRoad]);
     const overlay = renderToStaticMarkup(<RoadNetworkOverlay intersections={roundaboutIntersections} pedestrianDebug roadDebug={false} roads={[crossingRoad, roundaboutRoad]} />);
@@ -467,9 +470,8 @@ describe("road presets", () => {
     expect(crossingBackground).not.toContain('stroke="var(--map-road-pedestrian-surface-paint');
     expect(crossingBackground).toContain('stroke-width="1.5"');
     expect(crossingBackground).toContain('y1="-4.68" y2="4.68"');
-    expect(normal.indexOf('data-road-sidewalk-connection="true"')).toBeLessThan(normal.indexOf('data-road-crosswalk-background="true"'));
+    expect(normal).not.toContain('data-road-sidewalk-connection="true"');
     expect(normal.indexOf('data-road-crosswalk-background="true"')).toBeLessThan(normal.indexOf('data-road-crosswalk-stripe="true"'));
-    expect(normal.slice(normal.indexOf('data-road-sidewalk-connection="true"'), normal.indexOf('data-road-crosswalk-background="true"'))).toContain('stroke-linecap="butt"');
     expect(normal.slice(normal.indexOf('data-road-crosswalk-stripe="true"'))).toContain('stroke-linecap="butt"');
     expect(normal).toContain('data-road-intersection-surface="true"');
     expect(normal).toContain('<polygon data-road-intersection-surface="true"');
@@ -513,7 +515,7 @@ describe("road presets", () => {
     const endpointIntersection = [{ point: { x: 0, y: 0 }, roadIds: ["ending", "starting"], crosswalk: true, degree: 4 }];
     const sidewalkIntersection = renderToStaticMarkup(<RoadNetworkOverlay intersections={endpointIntersection} pedestrianDebug={false} roadDebug={false} roads={[ending, starting]} />);
     expect(sidewalkIntersection).toContain('data-crosswalk-width="1.8"');
-    expect(sidewalkIntersection).toContain('data-road-sidewalk-connection="true"');
+    expect(sidewalkIntersection).not.toContain('data-road-sidewalk-connection="true"');
     expect(sidewalkIntersection).toContain('data-road-crosswalk-background="true"');
     const noSidewalk = road("no-sidewalk", custom({ sidewalkLeft: false, sidewalkRight: false }), [{ x: -10, y: 0 }, { x: 0, y: 0 }]);
     const otherNoSidewalk = road("other-no-sidewalk", custom({ sidewalkLeft: false, sidewalkRight: false }), [{ x: 0, y: 0 }, { x: 0, y: 10 }]);
@@ -537,14 +539,14 @@ describe("road presets", () => {
     const mixedMultipleSurface = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["motorway-at-intersection", "second-motorway", "crossing-divided"], crosswalk: false, degree: 6 }]} pedestrianDebug={false} roadDebug={false} roads={[motorwayAtIntersection, secondMotorway, crossingDivided]} />);
     expect(mixedMultipleSurface).not.toContain("var(--map-road-motorway-surface");
     expect(mixedMultipleSurface).toContain("var(--map-road-urban-surface-paint");
-    const almostParallel = road("almost-parallel", custom({ sidewalkLeft: false, sidewalkRight: false }), [{ x: -10, y: -0.5 }, { x: 10, y: 0.5 }]);
+    const almostParallel = road("almost-parallel", custom({ id: "almost-parallel", sidewalkLeft: false, sidewalkRight: false }), [{ x: -10, y: -0.5 }, { x: 10, y: 0.5 }]);
     const parallelContact = renderToStaticMarkup(<RoadNetworkOverlay intersections={[{ point: { x: 0, y: 0 }, roadIds: ["no-sidewalk", "almost-parallel"], crosswalk: false, degree: 4 }]} pedestrianDebug={false} roadDebug={false} roads={[noSidewalk, almostParallel]} />);
     expect(parallelContact).not.toContain('data-road-intersection-surface="true"');
     const mainStreet = road("main-street", custom({ sidewalkLeft: true, sidewalkRight: true }), [{ x: -20, y: 0 }, { x: 20, y: 0 }]);
     const endingStreet = road("ending-street", custom({ sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: -20 }, { x: 0, y: 0 }]);
     const teeIntersections = roadIntersections([mainStreet, endingStreet]);
     const teeMarkup = renderToStaticMarkup(<RoadNetworkOverlay intersections={teeIntersections} pedestrianDebug roadDebug={false} roads={[mainStreet, endingStreet]} />);
-    expect((teeMarkup.match(/data-road-sidewalk-connection="true"/g) ?? [])).toHaveLength(4);
+    expect(teeMarkup).not.toContain('data-road-sidewalk-connection="true"');
     expect((teeMarkup.match(/data-road-crosswalk="true"/g) ?? [])).toHaveLength(3);
     expect((teeMarkup.match(/data-road-crosswalk-background="true"/g) ?? [])).toHaveLength(3);
     expect((teeMarkup.match(/data-road-debug="pedestrian-crosswalk"/g) ?? [])).toHaveLength(4);
@@ -555,10 +557,40 @@ describe("road presets", () => {
     expect(skewCenters).toHaveLength(4);
     expect(Math.min(...skewCenters)).toBeGreaterThan(5);
     const skewCornerPaths = [...skewMarkup.matchAll(/<path d="([^"]+)" data-road-sidewalk-corner="tangent-curve"/g)].map((match) => match[1]);
+    const skewCornerRadii = [...skewMarkup.matchAll(/data-road-sidewalk-corner-radius="([^"]+)"/g)].map((match) => Number(match[1]));
     expect(skewCornerPaths).toHaveLength(4);
-    expect(skewCornerPaths.filter((path) => path.match(/C/g)?.length === 1 && path.match(/Q/g)?.length === 1 && path.match(/L/g)?.length === 1)).toHaveLength(2);
-    expect(skewCornerPaths.filter((path) => path.match(/C/g)?.length === 1 && !path.includes("Q") && path.match(/L/g)?.length === 1)).toHaveLength(2);
-    expect(skewMarkup.match(/data-road-sidewalk-corner-extended="true"/g)).toHaveLength(2);
+    expect(skewCornerRadii.filter((radius) => radius > 1 && radius < 1.1)).toHaveLength(2);
+    expect(skewCornerRadii.filter((radius) => radius > 6.1 && radius < 6.2)).toHaveLength(2);
+    expect(skewCornerPaths.every((path) => path.match(/C/g)?.length === 1 && !path.includes("Q"))).toBe(true);
+    expect(skewMarkup.match(/data-road-sidewalk-corner-profile="obtuse-bezier"/g)).toHaveLength(2);
+    expect(skewMarkup.match(/data-road-sidewalk-corner-profile="circular-bezier"/g)).toHaveLength(2);
+    const skewCornerTags = [...skewMarkup.matchAll(/<path [^>]*data-road-sidewalk-corner="tangent-curve"[^>]*>/g)].map((match) => match[0]);
+    const obtuseCornerTags = skewCornerTags.filter((tag) => tag.includes('data-road-sidewalk-corner-profile="obtuse-bezier"'));
+    const preservedCornerTags = skewCornerTags.filter((tag) => tag.includes('data-road-sidewalk-corner-profile="circular-bezier"'));
+    expect(obtuseCornerTags.every((tag) => /data-road-sidewalk-corner-radius="6\.1\d+"/.test(tag))).toBe(true);
+    expect(preservedCornerTags.every((tag) => /data-road-sidewalk-corner-radius="1\.0\d+"/.test(tag))).toBe(true);
+    expect(skewCornerPaths.every((path) => path.match(/L/g)?.length === 1 && path.endsWith("Z"))).toBe(true);
+    expect(skewCornerTags.every((tag) => tag.includes('data-road-sidewalk-corner-surface="true"') && tag.includes('fill="var(--map-road-urban-surface-paint'))).toBe(true);
+    const obtuseCornerStrokeTags = [...skewMarkup.matchAll(/<path [^>]*data-road-sidewalk-corner-stroke="tangent-curve"[^>]*>/g)].map((match) => match[0]);
+    expect(obtuseCornerStrokeTags).toHaveLength(2);
+    expect(obtuseCornerStrokeTags.every((tag) => !tag.match(/d="([^"]+)"/)?.[1].includes("L") && tag.includes('fill="none"') && tag.includes('stroke="var(--map-road-sidewalk-surface-paint') && tag.includes('stroke-width="1.8"'))).toBe(true);
+    expect(skewMarkup).not.toContain("data-road-sidewalk-corner-extended");
+    expect(skewMarkup.match(/data-road-sidewalk-corner="tangent-curve"[^>]*fill="var\(--map-road-urban-surface-paint/g)).toHaveLength(4);
+    const splitCenter = { x: 0, y: 0 };
+    const splitMainPreset = custom({ id: "split-skew-main", lanesForward: 2, lanesBackward: 2, sidewalkLeft: true, sidewalkRight: true });
+    const splitDiagonalPreset = custom({ id: "split-skew-diagonal", lanesForward: 2, lanesBackward: 0, sidewalkLeft: true, sidewalkRight: true });
+    const splitSkewRoads = [
+      road("split-diagonal-before", splitDiagonalPreset, [{ x: -66.843923, y: 66.620362 }, splitCenter]),
+      road("split-diagonal-after", splitDiagonalPreset, [splitCenter, { x: 25.005284, y: -24.921653 }]),
+      road("split-main-before", splitMainPreset, [{ x: -21.119092, y: -2.262753 }, splitCenter]),
+      road("split-main-after", splitMainPreset, [{ x: 123.71341, y: -11.711491 }, splitCenter]),
+    ];
+    const splitSkewMarkup = renderToStaticMarkup(<RoadNetworkOverlay intersections={roadIntersections(splitSkewRoads)} pedestrianDebug={false} roadDebug={false} roads={splitSkewRoads} />);
+    expect(splitSkewMarkup.match(/data-road-sidewalk-corner="tangent-curve"/g)).toHaveLength(4);
+    expect(splitSkewMarkup.match(/data-road-sidewalk-corner-profile="obtuse-bezier"/g)).toHaveLength(2);
+    expect(splitSkewMarkup.match(/data-road-sidewalk-corner-stroke="tangent-curve"[^>]*fill="none"[^>]*stroke="var\(--map-road-sidewalk-surface-paint[^>]*stroke-width="1\.8"/g)).toHaveLength(2);
+    expect(splitSkewMarkup).not.toContain('data-road-sidewalk-connection="true"');
+    expect(splitSkewMarkup.match(/data-road-crosswalk="true"/g)).toHaveLength(4);
     const squareHorizontal = road("square-horizontal", custom({ sidewalkLeft: true, sidewalkRight: true }), [{ x: -20, y: 0 }, { x: 20, y: 0 }]);
     const squareVertical = road("square-vertical", custom({ sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: -20 }, { x: 0, y: 20 }]);
     const squareMarkup = renderToStaticMarkup(<RoadNetworkOverlay intersections={roadIntersections([squareHorizontal, squareVertical])} pedestrianDebug={false} roadDebug={false} roads={[squareHorizontal, squareVertical]} />);
@@ -570,10 +602,10 @@ describe("road presets", () => {
     const sidewalkCornerPath = squareMarkup.match(/<path d="([^"]+)" data-road-sidewalk-corner="tangent-curve"/)?.[1] ?? "";
     expect(sidewalkCornerPath.match(/C/g)).toHaveLength(1);
     expect(sidewalkCornerPath.match(/L/g)).toHaveLength(1);
-    expect(sidewalkCornerPath).toBe("M-4.8 -3C-3.805887 -3 -3 -3.805887 -3 -4.8L-4.8 -4.8Z");
+    expect(sidewalkCornerPath).toBe("M-4.8 -3C-3.805887 -3 -3 -3.805887 -3 -4.8L0 0Z");
     expect(squareMarkup.indexOf('data-road-sidewalk-corner="tangent-curve"')).toBeGreaterThan(squareMarkup.indexOf('data-road-intersection-curb-boundary="true"'));
-    expect(squareMarkup.indexOf('data-road-sidewalk-corner="tangent-curve"')).toBeGreaterThan(squareMarkup.indexOf('data-road-crosswalk-background="true"'));
-    expect(squareMarkup.indexOf('data-road-sidewalk-corner="tangent-curve"')).toBeGreaterThan(squareMarkup.indexOf('data-road-crosswalk-stripe="true"'));
+    expect(squareMarkup.indexOf('data-road-sidewalk-corner="tangent-curve"')).toBeLessThan(squareMarkup.indexOf('data-road-crosswalk-background="true"'));
+    expect(squareMarkup.indexOf('data-road-sidewalk-corner="tangent-curve"')).toBeLessThan(squareMarkup.indexOf('data-road-crosswalk-stripe="true"'));
     const narrowTransitionRoad = road("narrow-transition", custom({ id: "narrow-transition", lanesBackward: 0, lanesForward: 1, sidewalkLeft: true, sidewalkRight: true }), [{ x: -40, y: 0 }, { x: 0, y: 0 }]);
     const wideTransitionRoad = road("wide-transition", custom({ id: "wide-transition", lanesBackward: 2, lanesForward: 2, divided: true, medianWidth: 4, sidewalkLeft: true, sidewalkRight: true }), [{ x: 0, y: 0 }, { x: 0, y: 50 }]);
     const transitionMarkup = renderToStaticMarkup(<RoadNetworkOverlay intersections={roadIntersections([narrowTransitionRoad, wideTransitionRoad])} pedestrianDebug={false} roadDebug={false} roads={[narrowTransitionRoad, wideTransitionRoad]} />);
