@@ -73,6 +73,22 @@ npm run build
 fonctionnel, sur les lignes, fonctions, branches et instructions. Le rapport
 HTML est généré dans `coverage/index.html`.
 
+## Intégration continue
+
+La workflow GitHub Actions `CI` s’exécute sur chaque pull request vers `develop`
+ou `main`. Elle lance la suite Jest complète et maintient un commentaire avec
+le détail des lignes, fonctions, branches et instructions couvertes. Aucun
+rapport de couverture n’est publié ni conservé comme artefact.
+
+Le contrôle est informatif vers `develop`. Vers `main`, le check
+`CI / Contrôle de couverture` échoue si un test échoue ou si une métrique est
+inférieure à 100 %. Pour le rendre effectivement obligatoire avant fusion, ce
+check doit être ajouté aux règles de protection de `main` dans GitHub.
+
+Les pull requests provenant de forks sont volontairement limitées aux tests et
+au résumé de la workflow, car leur jeton GitHub ne dispose pas des droits
+d’écriture sur le dépôt.
+
 Commandes Prisma :
 
 ```bash

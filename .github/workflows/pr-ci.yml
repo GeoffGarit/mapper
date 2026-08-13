@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  tests:
+    name: Tests et couverture
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      quality_passed: ${{ steps.report.outputs.quality_passed }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v6
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lancer tous les tests avec couverture
+        id: jest
+        continue-on-error: true
+        run: npm run test:coverage -- --json --outputFile=jest-results.json
+
+      - name: Générer le compte-rendu
+        id: report
+        if: always()
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          JEST_COMMAND_PASSED: ${{ steps.jest.outcome == 'success' }}
+        run: node scripts/coverage-pr-report.mjs
+
+      - name: Créer ou mettre à jour le commentaire
+        if: >-
+          always() &&
+          hashFiles('coverage-comment.md') != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require("node:fs");
+            const marker = "<!-- mapper-coverage-report -->";
+            const body = fs.readFileSync("coverage-comment.md", "utf8");
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number,
+              per_page: 100,
+            });
+            const previous = comments.find((comment) => comment.body?.includes(marker));
+
+            if (previous) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: previous.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number,
+                body,
+              });
+            }
+
+  quality-gate:
+    name: Contrôle de couverture
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Appliquer la règle de la branche cible
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          QUALITY_PASSED: ${{ needs.tests.outputs.quality_passed }}
+        run: |
+          if [ "${BASE_REF}" = "main" ] && [ "${QUALITY_PASSED}" != "true" ]; then
+            echo "::error::Les tests doivent réussir et la couverture doit être de 100 % vers main."
+            exit 1
+          fi
+
+          if [ "${QUALITY_PASSED}" != "true" ]; then
+            echo "::warning::Tests ou couverture incomplets ; ce contrôle reste informatif vers develop."
+          else
+            echo "Tests réussis et couverture à 100 %."
+          fi

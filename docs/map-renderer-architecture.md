@@ -2,7 +2,7 @@
 
 Le moteur de rendu de carte reste local au dépôt pour le moment. L’application le consomme toutefois via l’import logique `@mapper/map-renderer`, comme elle consommerait un futur package npm.
 
-Cet alias est résolu vers `src/map-renderer/index.ts` dans `tsconfig.json` et `vitest.config.ts`. Lors de l’extraction, il faudra remplacer cet alias par une dépendance npm sans changer les composants de l’éditeur.
+Cet alias est résolu vers `src/map-renderer/index.ts` dans `tsconfig.json` et `jest.config.mjs`. Lors de l’extraction, il faudra remplacer cet alias par une dépendance npm sans changer les composants de l’éditeur.
 
 ## Répartition des responsabilités
 

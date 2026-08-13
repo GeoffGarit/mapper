@@ -15,7 +15,12 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "src",
+    "src/contracts.ts",
+    "src/geometry.ts",
+    "src/index.ts",
+    "src/pedestrian-routing.ts",
+    "src/routing.ts",
+    "src/saved-routes.ts",
     "README.md"
   ]
 }

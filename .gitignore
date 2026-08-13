@@ -14,7 +14,12 @@
 
 # Test and tooling output
 /coverage
+/coverage-comment.md
+/jest-results.json
 /.vitest
+/.agents
+/.codex
+/.swc
 *.tsbuildinfo
 next-env.d.ts
 

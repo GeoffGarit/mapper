@@ -1,5 +1,11 @@
 .git
+.agents
+.codex
+.swc
 .next
+coverage
+coverage-comment.md
+jest-results.json
 node_modules
 npm-debug.log*
 .env
